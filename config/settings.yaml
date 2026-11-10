@@ -1,0 +1,119 @@
+# Общие настройки парсера публикаций о ТюмГУ.
+# Даты — включительно, в часовом поясе Тюмени (UTC+5).
+
+period:
+  # Основной период: последний месяц на момент запуска пилота (сегодня 09.11.2026).
+  date_from: 2026-10-09
+  date_to: 2026-11-09
+  # Расширенный период (до года). Включается флагом --extended,
+  # либо автоматически, если auto_extend: true и собрано меньше min_articles.
+  extended_date_from: 2025-11-09
+  extended_date_to: 2026-11-09
+  # N — критерий готовности датасета (минимум релевантных статей).
+  min_articles: 300
+  auto_extend: false
+  timezone: Asia/Yekaterinburg
+
+http:
+  # Настраиваемый User-Agent (только латиница — требование HTTP).
+  # Замените CHANGE_ME на контактный email, чтобы редакции могли связаться.
+  user_agent: "Mozilla/5.0 (compatible; UTMNMediaBot/0.1; research crawler; contact: CHANGE_ME)"
+  # Токен, по которому проверяются правила robots.txt (должен совпадать с именем бота в UA).
+  robots_agent: "UTMNMediaBot"
+  timeout: 30
+  default_delay: 1.5        # минимальная пауза между запросами к одному хосту, сек
+  jitter: 0.5               # случайная добавка к паузе, сек
+  max_retries: 3            # повторы при сетевых ошибках, 429 и 5xx
+  backoff_base: 2.0         # экспоненциальная задержка: 2, 4, 8 ... сек (+ Retry-After)
+  max_consecutive_errors: 15   # после стольких ошибок подряд источник останавливается
+  parallel_sources: 6       # источники обходятся параллельно (у каждого свой хост и лимит)
+
+robots:
+  # robots.txt соблюдается всегда (Disallow + Crawl-delay). Отключать не предусмотрено.
+  # Дополнительно бот проверяет, запрещает ли сайт доступ AI-краулерам.
+  # Это явный сигнал против использования материалов для обучения моделей.
+  #   skip — источник пропускается (по умолчанию)
+  #   warn — источник обходится, но в отчёте помечается
+  # Решение о warn принимайте только при наличии правового основания (разрешение редакции и т.п.).
+  ai_optout_policy: skip
+  ai_optout_agents:
+    - GPTBot
+    - ChatGPT-User
+    - CCBot
+    - Google-Extended
+    - ClaudeBot
+    - Claude-User
+    - anthropic-ai
+    - Applebot-Extended
+    - cohere-ai
+    - Bytespider
+    - PerplexityBot
+
+antibot:
+  # Признаки страницы-заглушки антибот-защиты. Обходить защиту бот НЕ пытается:
+  # источник останавливается и помечается в отчёте.
+  signatures:
+    - "get_jhash("
+    - "__jhash_"
+    - "cf-browser-verification"
+    - "challenge-platform"
+    - "cf_chl_"
+    - "Checking your browser"
+    - "showcaptcha"
+    - "servicepipe.tech"
+    - "js-challenge-loader"
+  redirect_markers: ["captcha", "showcaptcha"]
+
+playwright:
+  headless: true
+  wait_until: domcontentloaded   # load | domcontentloaded | networkidle
+  timeout_ms: 30000
+  block_resources: [image, media, font]
+
+extract:
+  min_text_len: 200          # статьи короче считаются ошибкой извлечения
+  # Абзацы-«хвосты», которые вырезаются из текста (регулярные выражения, для абзацев < 300 симв.)
+  boilerplate:
+    - "^Читайте (также|нас|новости|самое)"
+    - "^Подписывайтесь"
+    - "^Подпишитесь"
+    - "^Неудобно на сайте"
+    - "белом списке"
+    - "^(Фото|Фотография|Видео|Иллюстрация|Коллаж)\\b"
+    - "^Источник фото"
+    - "Если вы стали свидетелем"
+    - "^Есть чем поделиться"
+    - "(Telegram|Телеграм|ВКонтакте|Дзен|MAX).{0,40}(канал|подпис|читайте)"
+    - "(подпис|читайте).{0,60}(Telegram|Телеграм|ВКонтакте|Дзен|MAX)"
+  # Удаляются только в КОНЦЕ текста (ссылки на другие новости: «Ранее мы писали…»)
+  tail_boilerplate:
+    - "^Ранее\\b"
+    - "^(Читайте|Смотрите) также"
+    - "^Напомним, (ранее|что ранее)"
+  # Признаки рекламного материала (поле is_ad)
+  ad_markers:
+    - "\\berid\\b"
+    - "на правах рекламы"
+    - "^реклама[.\\s]*$"
+
+dedup:
+  # copy — почти одинаковый текст (перепечатка)
+  shingle_size: 4            # слов в шингле
+  jaccard_threshold: 0.5     # похожесть по Жаккару
+  containment_threshold: 0.8 # доля общего текста относительно более короткой статьи
+  # same_event — одно событие, пересказанное своими словами (разные СМИ)
+  event_threshold: 0.45      # TF-IDF-косинус заголовка + подзаголовка + начала текста (на пилоте: пары ≥0.47, разные новости ≤0.27)
+  event_max_days: 3          # максимальная разница дат публикации
+
+output:
+  jsonl: data/articles.jsonl
+  txt_export: true
+  txt_dir: data/txt
+  raw_dir: data/raw
+  state_dir: data/state
+  reports_dir: reports
+  logs_dir: logs
+
+report:
+  min_topic_share: 0.05      # тема с долей ниже — помечается как «мало»
+  min_sentiment_share: 0.10  # тональность с долей ниже — помечается как «мало»

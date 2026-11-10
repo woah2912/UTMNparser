@@ -1,0 +1,12 @@
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+PyYAML>=6.0
+python-dateutil>=2.9
+tzdata>=2024.1          # часовые пояса для zoneinfo на Windows
+protego>=0.3            # парсер robots.txt с поддержкой wildcard (*, $) и Crawl-delay
+pydantic>=2.6           # валидация итогового JSONL
+
+# Опционально — JS-рендеринг (источники с render: js):
+#   pip install playwright
+#   python -m playwright install chromium

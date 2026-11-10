@@ -1,0 +1,342 @@
+# Источники. Добавить новый сайт = добавить запись сюда (код менять не нужно,
+# если подходит один из методов обхода: listing | date_archive | sitemap | pages | rss).
+#
+# Поля:
+#   stage      — pilot | regional | federal (этап внедрения)
+#   enabled    — участвует ли источник в обходе по умолчанию
+#   render     — static (requests + BeautifulSoup) | js (Playwright)
+#   difficulty — низкая | средняя | высокая
+#   status_note — почему источник выключен / что проверить
+#   discovery  — способ обхода архива за период
+#   extract    — селекторы извлечения. Если селектор не сработал, используются
+#                JSON-LD (NewsArticle) → meta-теги → эвристика по самому большому текстовому блоку.
+#
+# Регулярные выражения — в одинарных кавычках (обратный слэш не экранируется).
+# Плейсхолдеры в шаблонах URL: {yyyy} {mm} {dd} {m} {d} {page}
+
+sources:
+
+  # ───────────────────────── Приоритет 1 — региональные ─────────────────────────
+
+  vsluh:
+    name: "Вслух.ру"
+    base_url: "https://vsluh.ru/"
+    priority: 1
+    stage: pilot
+    enabled: true
+    render: static
+    difficulty: низкая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Лента /novosti/?PAGEN_1=N + ленты рубрик (20 новостей на странице, дата в ленте); листаем назад до начала периода. Страницы лент отдаются из HTML-кэша Bitrix и бывают устаревшими, поэтому обходим несколько лент и не останавливаемся на страницах без новых ссылок. Архив по дням тоже устаревший кэш; /search/ (в т.ч. теги) закрыт в robots.txt"
+    discovery:
+      method: listing
+      roots:
+        - {first_page_url: "https://vsluh.ru/novosti/", url_template: "https://vsluh.ru/novosti/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/obshchestvo/", url_template: "https://vsluh.ru/novosti/obshchestvo/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/proisshestviya/", url_template: "https://vsluh.ru/novosti/proisshestviya/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/politika/", url_template: "https://vsluh.ru/novosti/politika/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/ekonomika/", url_template: "https://vsluh.ru/novosti/ekonomika/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/kultura/", url_template: "https://vsluh.ru/novosti/kultura/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/besedy/", url_template: "https://vsluh.ru/novosti/besedy/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/sport/", url_template: "https://vsluh.ru/novosti/sport/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/transport/", url_template: "https://vsluh.ru/novosti/transport/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/dengi/", url_template: "https://vsluh.ru/novosti/dengi/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/nedvizhimost/", url_template: "https://vsluh.ru/novosti/nedvizhimost/?PAGEN_1={page}"}
+        - {first_page_url: "https://vsluh.ru/novosti/svo/", url_template: "https://vsluh.ru/novosti/svo/?PAGEN_1={page}"}
+      start_page: 2
+      max_pages: 1500
+      item_selector: ".post-list__item"
+      link_selector: "a.post-list__link"
+      date_selector: ".post-list__date"
+      article_url_regex: '^https://vsluh\.ru/novosti/[a-z0-9-]+/[^/]+_\d+/$'
+      stop_on_no_new: false
+      stop_after_old_pages: 3
+    extract:
+      title_selector: "h1.bread__title"
+      date_selector: ".post .post__date"
+      author_selector: ".post .post__author"
+      subtitle_selector: ".post__anons"
+      body_selector: ".post__text"
+      body_strategy: [selector, heuristic, jsonld]
+      generic_authors: ["Вслух.ру", "Вслух.ru", "Вслух"]
+
+  tumentoday:
+    name: "Тюменская область сегодня"
+    base_url: "https://tumentoday.ru/"
+    priority: 1
+    stage: pilot
+    enabled: true
+    render: static
+    difficulty: низкая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Архив по дням /ГГГГ/ММ/ДД/?page=N (≈25 новостей на странице). Crawl-delay 2 c из robots.txt"
+    discovery:
+      method: date_archive
+      url_template: "https://tumentoday.ru/{yyyy}/{mm}/{dd}/?page={page}"
+      start_page: 0
+      max_pages_per_day: 6
+      # только статьи этого же дня (без блоков «популярное» из других дней)
+      article_url_regex: '^https://tumentoday\.ru/{yyyy}/{mm}/{dd}/[^/?#]+/$'
+      strip_query: true
+    extract:
+      title_selector: ".news-title h1"
+      subtitle_selector: ".news-title p.announce"
+      date_selector: ".news-title .info"
+      author_selector: ".news-title .info a[href*='/author/']"
+      body_selector: ".news-detail .news-text"
+      body_strategy: [selector, heuristic, jsonld]
+      strip_query: true
+      generic_authors: ["Тюменская область сегодня"]
+
+  tyumen_one:
+    name: "Тюмень 1"
+    base_url: "https://tyumen.one/"
+    priority: 1
+    stage: pilot
+    enabled: true
+    render: static
+    difficulty: низкая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Карта сайта: sitemap_new.xml (последние 50) + sitemap_base{ГГГГ}.xml (все новости года); дата в URL. Поиск и PAGEN закрыты в robots.txt"
+    discovery:
+      method: sitemap
+      sitemaps:
+        - "https://tyumen.one/sitemaps/sitemap_new.xml"
+        - "https://tyumen.one/sitemaps/sitemap_base{yyyy}.xml"
+      article_url_regex: '^https://tyumen\.one/novosti/\d{4}/\d{2}/\d{2}/[^/]+/$'
+      url_date_regex: '/novosti/(\d{4})/(\d{2})/(\d{2})/'
+      date_hint_from: [url, news, lastmod]
+    extract:
+      date_selector: "article div[class*='text-[#999999]']"
+      subtitle_selector: "article p.lead"
+      body_selector: "article div[class*='mt-[28px]']"
+      author_selector: "article figcaption div[class*='text-[#232323]']"
+      url_date_regex: '/novosti/(\d{4})/(\d{2})/(\d{2})/'
+      body_strategy: [selector, heuristic, jsonld]
+      generic_authors: ["TYUMEN.ONE", "Тюмень 1"]
+
+  "72ru":
+    name: "72.ru"
+    base_url: "https://72.ru/"
+    priority: 1
+    stage: regional
+    enabled: true
+    render: static
+    difficulty: средняя
+    timezone: Asia/Yekaterinburg
+    archive_method: "Помесячные карты сайта /sitemaps/articles_ГГГГ_ММ.xml.gz (≈2000 статей/мес → большой объём загрузки). /search и /tags/ закрыты в robots.txt"
+    status_note: "robots.txt запрещает только GPTBot и ChatGPT-User (OpenAI); нашему боту обход разрешён. Включён по решению заказчика 09.11.2026"
+    # Точечное исключение из robots.ai_optout_policy: skip (остальные opt-out-источники по-прежнему пропускаются)
+    ai_optout_override: true
+    ai_optout_override_note: "Решение заказчика 09.11.2026: запрет в robots.txt адресован только ботам OpenAI"
+    discovery:
+      method: sitemap
+      sitemaps: ["https://72.ru/sitemaps/articles_{yyyy}_{mm}.xml.gz"]
+      article_url_regex: '^https://72\.ru/text/[a-z_]+/\d{4}/\d{2}/\d{2}/\d+/$'
+      url_date_regex: '/text/[a-z_]+/(\d{4})/(\d{2})/(\d{2})/'
+      date_hint_from: [url, lastmod]
+      # Ускорение (опционально): исключить рубрики, где ТюмГУ почти не встречается
+      # exclude_url_regex: '/text/(world|auto|horoscope)/'
+    extract:
+      body_strategy: [jsonld, heuristic]
+      url_date_regex: '/text/[a-z_]+/(\d{4})/(\d{2})/(\d{2})/'
+
+  kp_tumen:
+    name: "Комсомольская правда (Тюмень)"
+    base_url: "https://www.tumen.kp.ru/"
+    priority: 1
+    stage: regional
+    enabled: true
+    render: static
+    difficulty: средняя
+    timezone: Asia/Yekaterinburg
+    archive_method: "News-sitemap news_01.xml + main_01.xml: скользящее окно ≈2 недели. Для месяца и больше нужен регулярный запуск (раз в неделю). API ленты /content/api/ закрыт в robots.txt"
+    discovery:
+      method: sitemap
+      sitemaps:
+        - "https://www.tumen.kp.ru/sitemap/news_01.xml"
+        - "https://www.tumen.kp.ru/sitemap/main_01.xml"
+      article_url_regex: '^https?://(www\.)?tumen\.kp\.ru/(online/news/\d+|daily/[\d.]+/\d+)/$'
+      date_hint_from: [news, lastmod]
+      canonical_host: "www.tumen.kp.ru"
+    extract:
+      body_strategy: [heuristic, jsonld]
+      author_strip_regex: '\s*\|.*$'
+      canonical_host: "www.tumen.kp.ru"
+      boilerplate: ["Комсомольская правда.{0,30}белом списке"]
+
+  tyumen_time:
+    name: "Тюменское время"
+    base_url: "https://tyumen-time.ru/"
+    priority: 1
+    stage: regional
+    enabled: true
+    render: static
+    difficulty: средняя
+    timezone: Asia/Yekaterinburg
+    archive_method: "Только первая страница /novosti/: пагинация (PAGEN) закрыта в robots.txt, sitemap устарел (2022, домен tyumentime.ru). Новостная лента не обновлялась с сентября 2026; основной поток новостей холдинга идёт на vsluh.ru"
+    discovery:
+      method: pages
+      pages: ["https://tyumen-time.ru/novosti/"]
+      article_url_regex: '^https://tyumen-time\.ru/novosti/[^/]+_\d+/$'
+    extract:
+      title_selector: "h1.title"
+      date_selector: ".content__date"
+      subtitle_selector: ".news-preview-text"
+      body_selector: ".news-text"
+      body_strategy: [selector, heuristic]
+
+  tl:
+    name: "Тюменская линия"
+    base_url: "https://t-l.ru/"
+    priority: 1
+    stage: regional
+    enabled: false
+    render: static
+    difficulty: низкая
+    timezone: Asia/Yekaterinburg
+    archive_method: "RSS https://t-l.ru/rss.xml (+ лента разделов, не проверено). /search/ закрыт, Crawl-delay 2"
+    status_note: "robots.txt явно запрещает AI-краулеры (GPTBot, CCBot, ClaudeBot, Claude-User, Google-Extended и др.) — выключен; селекторы не проверялись"
+    discovery:
+      method: rss
+      feeds: ["https://t-l.ru/rss.xml"]
+      article_url_regex: '^https://t-l\.ru/\d+\.html$'
+    extract:
+      body_strategy: [jsonld, heuristic]
+
+  region_tyumen:
+    name: "Регион Тюмень"
+    base_url: "https://region-tyumen.ru/"
+    priority: 1
+    stage: regional
+    enabled: false
+    render: static
+    difficulty: низкая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Карта сайта googlenews.xml → sitemap-iblock-1.xml (не проверено). PAGEN закрыт в robots.txt"
+    status_note: "robots.txt запрещает anthropic-ai, GPTBot, CCBot, cohere-ai, Bytespider — выключен; селекторы не проверялись"
+    discovery:
+      method: sitemap
+      sitemaps: ["https://region-tyumen.ru/sitemap-iblock-1.xml"]
+      article_url_regex: '^https://region-tyumen\.ru/.+'
+      date_hint_from: [news, lastmod]
+    extract:
+      body_strategy: [jsonld, heuristic]
+
+  nashgorod:
+    name: "Наш город"
+    base_url: "https://nashgorod.ru/"
+    priority: 1
+    stage: regional
+    enabled: false
+    render: js
+    difficulty: высокая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Не определён: все страницы (включая robots.txt) закрыты JS-проверкой на бота"
+    status_note: "Антибот-защита (JS-челлендж с cookie). Обход защиты не делаем: нужно разрешение/белый список от редакции или выгрузка от них"
+    discovery:
+      method: pages
+      pages: ["https://nashgorod.ru/"]
+      article_url_regex: '^https://nashgorod\.ru/.+'
+    extract:
+      body_strategy: [jsonld, heuristic]
+
+  # ───────────────────────── Приоритет 2 — федеральные ─────────────────────────
+  # Подключаются отдельным этапом (см. README, «Оценка трудозатрат»).
+
+  ria:
+    name: "РИА Новости"
+    base_url: "https://ria.ru/"
+    priority: 2
+    stage: federal
+    enabled: true
+    render: static
+    difficulty: средняя
+    timezone: Europe/Moscow
+    archive_method: "≈25 тыс. материалов/мес., сплошной обход нецелесообразен. Прицельно: (1) помесячные карты сайта sitemap_article.xml (указаны в robots.txt) с отбором по слову в URL (/ГГГГММДД/nauka-…): статьи о ТюмГУ почти все в разделе «Наука»; (2) первые страницы тегов «ТюмГУ» и «Тюменская область» (кнопка «Ещё» идёт через закрытый /services/, ?page= на тегах не работает)"
+    status_note: "Подключён 10.11.2026. Ограничение: статьи о ТюмГУ с «посторонним» словом в URL (не из списка) и без тега ТюмГУ на первой странице не попадут"
+    discovery:
+      method: multi
+      parts:
+        - method: pages
+          pages:
+            - "https://ria.ru/organization_Tjumenskijj_gosudarstvennyjj_universitet/"
+            - "https://ria.ru/location_Tjumenskaja_oblast/"
+          article_url_regex: '^https://ria\.ru/\d{8}/[a-z0-9-]+-\d+\.html$'
+          url_date_regex: '^https://ria\.ru/(\d{4})(\d{2})(\d{2})/'
+        - method: sitemap
+          sitemaps: ["https://ria.ru/sitemap_article_index.xml"]
+          child_start_regex: 'date_start=(\d{4})(\d{2})(\d{2})'
+          child_end_regex: 'date_end=(\d{4})(\d{2})(\d{2})'
+          # слово в URL: раздел «Наука» + тюменские и вузовские темы
+          article_url_regex: '^https://ria\.ru/\d{8}/(nauka|tyumen|tjumen|tyumgu|tjumgu|tobolsk|ishim|obrazovanie|vuz|vuzy|universitet|universitety|studenty|studentka|student|rektor|uchenye|abiturienty|ege|obschestvo)-\d+\.html$'
+          url_date_regex: '^https://ria\.ru/(\d{4})(\d{2})(\d{2})/'
+          date_hint_from: [url, lastmod]
+    extract:
+      title_selector: "div.article__title"
+      subtitle_selector: "h1"
+      subtitle_from_meta: false
+      body_selector: "div.article__body"
+      remove_selectors:
+        - "div.article__summary"                       # «Краткий пересказ от РИА ИИ» — сгенерирован, не текст редакции
+        - "div.article__block[data-type=article]"      # врезки «читайте также»
+        - "div.article__block[data-type=banner]"
+        - "div.article__block[data-type=media]"
+        - "div.article__block[data-type=photolenta]"
+      body_strategy: [selector, heuristic, jsonld]
+      paragraph_strip_regex: '^[А-ЯЁ][А-ЯЁ\- ]{1,40}, \d{1,2} [а-я]{3,4}\.? — РИА Новости\.?\s*'
+
+  tass:
+    name: "ТАСС"
+    base_url: "https://tass.ru/"
+    priority: 2
+    stage: federal
+    enabled: false
+    render: js
+    difficulty: высокая
+    timezone: Europe/Moscow
+    archive_method: "/search и */api/* закрыты в robots.txt; sitemap в robots не указан"
+    status_note: "Антибот-защита ServicePipe (JS-челлендж) на всех страницах, включая robots.txt. Обход защиты не делаем: только API/подписка ТАСС или разрешение"
+    discovery:
+      method: pages
+      pages: []
+      article_url_regex: '^https://tass\.ru/[a-z-]+/\d+$'
+    extract:
+      body_strategy: [jsonld, heuristic]
+
+  ura:
+    name: "Ура.Ру"
+    base_url: "https://ura.news/"
+    priority: 2
+    stage: federal
+    enabled: false
+    render: static
+    difficulty: высокая
+    timezone: Asia/Yekaterinburg
+    archive_method: "Недоступно: robots.txt для всех ботов, кроме поисковиков, — Disallow: /"
+    status_note: "robots.txt запрещает обход всем, кроме поисковых систем — выключен"
+    discovery:
+      method: sitemap
+      sitemaps: ["https://ura.news/sitemap_google_news.xml"]
+      article_url_regex: '^https://ura\.news/news/\d+$'
+    extract:
+      body_strategy: [jsonld, heuristic]
+
+  rg:
+    name: "Российская газета"
+    base_url: "https://rg.ru/"
+    priority: 2
+    stage: federal
+    enabled: false
+    render: static
+    difficulty: средняя
+    timezone: Europe/Moscow
+    archive_method: "Карты сайта news-index.xml / region.xml / tags.xml; /search закрыт"
+    status_note: "robots.txt запрещает ClaudeBot, GPTBot, CCBot, Applebot-Extended — выключен"
+    discovery:
+      method: sitemap
+      sitemaps: ["https://rg.ru/sitemaps/news-index.xml"]
+      article_url_regex: '^https://rg\.ru/\d{4}/\d{2}/\d{2}/.+\.html$'
+      date_hint_from: [news, lastmod]
+    extract:
+      body_strategy: [jsonld, heuristic]
