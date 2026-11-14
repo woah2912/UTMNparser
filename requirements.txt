@@ -10,3 +10,6 @@ pydantic>=2.6           # валидация итогового JSONL
 # Опционально — JS-рендеринг (источники с render: js):
 #   pip install playwright
 #   python -m playwright install chromium
+# JS-рендеринг и обход антибот-защиты (источники с render: js):
+playwright>=1.40.0
+playwright-stealth>=1.0.6

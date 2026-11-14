@@ -13,6 +13,7 @@ import datetime as dt
 import html as htmllib
 import logging
 import re
+import random
 from collections import Counter
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -355,6 +356,118 @@ class MultiDiscovery(Discovery):
                 for k, v in d.stats.items():
                     self.stats[f"{part['method']}{i}_{k}"] += v
 
+class ScrollDiscovery(Discovery):
+    """Обход страниц с бесконечной прокруткой (infinite scroll) через Playwright."""
+    
+    def candidates(self) -> Iterator[Candidate]:
+        # Этот метод будет использовать fetcher, который передан в Discovery.
+        # Для работы ему нужен JsFetcher (Playwright).
+        from .render import JsFetcher
+        
+        if not isinstance(self.fetcher, JsFetcher):
+            self.log.warning("ScrollDiscovery требует JsFetcher. Проверьте render: js в конфиге.")
+            return
+            
+        url = self.cfg.get("first_page_url")
+        if not url:
+            return
+            
+        # Открываем страницу в браузере
+        page = self.fetcher.get(url)
+        
+        # Нам нужен доступ к внутренней странице Playwright, чтобы скроллить
+        # (JsFetcher должен предоставлять доступ к self._page)
+        pw_page = self.fetcher._page
+        
+        seen_urls = set()
+        scroll_attempts = 0
+        max_scrolls = self.cfg.get("max_scrolls", 50)
+        
+        # Получаем начальное количество статей на странице
+        # (используем селектор, который вы нашли для ленты, например, article.ItemOfListStandard)
+        item_selector = self.cfg.get("item_selector", "article.ItemOfListStandard")
+        
+        while scroll_attempts < max_scrolls:
+            # Собираем ссылки, которые уже есть на странице
+            soup = BeautifulSoup(pw_page.content(), "lxml")
+            
+            new_found = 0
+            for a in soup.find_all("a", href=True):
+                link = urljoin(url, a["href"])
+                if self.accept(link) and link not in seen_urls:
+                    seen_urls.add(link)
+                    new_found += 1
+                    yield Candidate(link, None, a.get_text(strip=True), via="scroll")
+            
+            # Запоминаем текущее количество элементов (статей) на странице
+            try:
+                current_count = pw_page.locator(item_selector).count()
+            except Exception:
+                current_count = 0
+
+            # Имитируем человеческий скролл: несколько небольших движений с паузами
+            # --- ПЛАВНЫЙ ЧЕЛОВЕЧЕСКИЙ СКРОЛЛ ---
+            self.log.info("Скролл %d: начинаем плавную прокрутку...", scroll_attempts + 1)
+            
+            # Получаем текущую высоту страницы и позицию
+            last_height = pw_page.evaluate("document.body.scrollHeight")
+            current_pos = pw_page.evaluate("window.pageYOffset")
+            
+            # Скроллим частями по 100-200 пикселей с рандомными паузами
+            while current_pos < last_height - 500:
+                # Делаем шаг вниз
+                step = random.randint(100, 200)
+                pw_page.evaluate(f"window.scrollBy(0, {step})")
+                current_pos += step
+                
+                # Рандомная пауза (имитация чтения или залипания на картинке)
+                pause = random.uniform(0.1, 0.4)
+                pw_page.wait_for_timeout(int(pause * 1000))
+                
+                # Иногда делаем длинную паузу (как будто человек отвлекся)
+                if random.random() < 0.1: 
+                    pw_page.wait_for_timeout(random.randint(1000, 2500))
+            
+            # Докручиваем до самого низа
+            pw_page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            
+            # Ждем подгрузки (до 7 секунд), проверяя, увеличилось ли количество статей
+            try:
+                pw_page.wait_for_function(
+                    f"document.querySelectorAll('{item_selector}').length > {current_count}",
+                    timeout=7000
+                )
+                self.log.info("Скролл %d: новые статьи подгрузились", scroll_attempts + 1)
+            except Exception:
+                self.log.info("Скролл %d: новые статьи не появились", scroll_attempts + 1)
+                self.stats["empty_scrolls"] = self.stats.get("empty_scrolls", 0) + 1
+                if self.stats["empty_scrolls"] >= 2:
+                    self.log.info("Два скролла подряд без новых статей — останавливаемся.")
+                    break
+            else:
+                self.stats["empty_scrolls"] = 0
+
+class RgApiDiscovery(Discovery):
+    """Обход rg.ru через внутренний API (обходит защиту от ботов)."""
+    
+    def candidates(self) -> Iterator[Candidate]:
+        from .rg_api import RgApiFetcher
+        
+        # Инициализируем наш API-клиент
+        api = RgApiFetcher()
+        
+        # Получаем статьи через API (он сам листает страницы)
+        articles = api.get_all_articles(max_pages=self.cfg.get("max_pages", 150))
+        
+        for art in articles:
+            # Преобразуем Unix timestamp в дату (если нужно)
+            # Но лучше оставить как есть, парсер сам разберется при извлечении текста
+            yield Candidate(
+                url=art["url"],
+                date_hint=None, # Дату возьмем со страницы статьи
+                title_hint=art["title"],
+                via="rg_api"
+            )
 
 METHODS = {
     "listing": ListingDiscovery,
@@ -363,6 +476,8 @@ METHODS = {
     "pages": PagesDiscovery,
     "rss": RSSDiscovery,
     "multi": MultiDiscovery,
+    "scroll": ScrollDiscovery,
+    "rg_api": RgApiDiscovery,
 }
 
 

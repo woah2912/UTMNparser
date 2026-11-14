@@ -233,6 +233,21 @@ class Extractor:
             d = parse_date(t["datetime"], self.tz, ref)
             if d:
                 return d, "time"
+                
+        # --- НОВЫЙ БЛОК: Поиск даты в тексте ---
+        text_regex = self.x.get("date_from_text_regex")
+        if text_regex:
+            # Ищем по всему видимому тексту страницы (первые 3000 символов)
+            main_text = soup.get_text(" ", strip=True)[:3000].replace('\xa0', ' ')
+            m = re.search(text_regex, main_text, re.I)
+            if m:
+                # Берем всю найденную строку (group(0)), а не только группы
+                date_str = m.group(0) 
+                d = parse_date(date_str, self.tz, ref)
+                if d:
+                    return d, "text_regex"
+        # ----------------------------------------
+
         ud = date_from_url(url, self.x.get("url_date_regex"))
         if ud:
             return dt.datetime.combine(ud, dt.time(), ref.tzinfo if ref else None), "url"
@@ -248,18 +263,25 @@ class Extractor:
                         for r in el.select(sel):
                             r.decompose()
                     ps = block_paragraphs(el)
-                    if sum(map(len, ps)) >= 100:
+                    # ДОБАВЛЕНО: проверяем, что текст не просто пустой, а содержит хотя бы 200 символов
+                    if sum(map(len, ps)) >= 200:
                         return ps, "selector"
             elif st == "jsonld":
                 body = ld.get("articleBody")
                 if isinstance(body, str) and len(body) >= 200:
                     body = BeautifulSoup(body, "lxml").get_text("\n") if "<" in body else body
                     ps = [clean_ws(p) for p in body.split("\n")]
-                    return [p for p in ps if p], "jsonld"
+                    # ДОБАВЛЕНО: проверяем длину
+                    valid_ps = [p for p in ps if p]
+                    if sum(map(len, valid_ps)) >= 200:
+                        return valid_ps, "jsonld"
             elif st == "heuristic":
                 el = heuristic_body(soup)
                 if el is not None:
-                    return block_paragraphs(el), "heuristic"
+                    ps = block_paragraphs(el)
+                    # ДОБАВЛЕНО: проверяем длину
+                    if sum(map(len, ps)) >= 200:
+                        return ps, "heuristic"
         return [], None
 
     def _clean_paragraphs(self, paragraphs: list[str], title: str | None, subtitle: str | None) -> list[str]:

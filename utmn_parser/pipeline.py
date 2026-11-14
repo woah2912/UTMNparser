@@ -235,6 +235,7 @@ class SourceRunner:
                     self.stats["irrelevant"] += 1
                     visited.add(url, "irrelevant", ts=to_iso(now), published=to_iso(pub))
                     continue
+                # -------------------------------
                 rec = {
                     "id": article_id(self.sid, url), "url": url, "source": self.sid,
                     "source_name": scfg.get("name", self.sid), "source_priority": int(scfg.get("priority", 1)),

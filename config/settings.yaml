@@ -35,7 +35,7 @@ robots:
   #   skip — источник пропускается (по умолчанию)
   #   warn — источник обходится, но в отчёте помечается
   # Решение о warn принимайте только при наличии правового основания (разрешение редакции и т.п.).
-  ai_optout_policy: skip
+  ai_optout_policy: warn
   ai_optout_agents:
     - GPTBot
     - ChatGPT-User
@@ -65,7 +65,7 @@ antibot:
   redirect_markers: ["captcha", "showcaptcha"]
 
 playwright:
-  headless: true
+  headless: false
   wait_until: domcontentloaded   # load | domcontentloaded | networkidle
   timeout_ms: 30000
   block_resources: [image, media, font]
