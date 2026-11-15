@@ -21,6 +21,8 @@ from .http import AntiBotDetected, FetchError, Fetcher, HostLimiter, RobotsCache
 from .labeling import WeakLabeler, mention_context
 from .relevance import RelevanceMatcher
 from .storage import JsonlAppender, VisitedState, read_jsonl, write_jsonl_atomic
+from .locking import exclusive
+from .database import Database, database_path
 
 log = logging.getLogger("utmn.pipeline")
 
@@ -256,6 +258,7 @@ class SourceRunner:
                 self.stats[f"discovery_{k}"] += v
 
 
+@exclusive
 def crawl(cfg: Config, sources: list[str], period: Period, limit: int | None = None,
           refresh: bool = False) -> list[dict]:
     shared = Shared(cfg)
@@ -276,13 +279,22 @@ def crawl(cfg: Config, sources: list[str], period: Period, limit: int | None = N
 
 
 # ====================================================================== build
+@exclusive
 def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple[list[dict], dict]:
     matcher = RelevanceMatcher(cfg.keywords)
     labeler = WeakLabeler(cfg.taxonomy)
     raw_dir = cfg.path("raw_dir")
-    by_url: dict[str, dict] = {}
+    database = Database(database_path(cfg))
+    # Retain imported articles even when data/raw is absent (e.g. a Git clone).
+    baseline = {r['url']: r for r in read_jsonl(cfg.path('jsonl'))}
+    baseline.update({r['url']: r for r in database.all_records()})
+    by_url: dict[str, dict] = dict(baseline)
     for p in sorted(raw_dir.glob("*.jsonl")):
         for r in read_jsonl(p):
+            old = baseline.get(r['url'], {})
+            for key in ('sentiment', 'topic', 'topic_primary'):
+                if old.get(key) is not None:
+                    r[key] = old[key]
             by_url[r["url"]] = r
     info = Counter(raw_total=len(by_url))
     records = []
@@ -322,6 +334,7 @@ def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple
                                   float(d.get("containment_threshold", 0.8)), float(d.get("event_threshold", 0.45)),
                                   int(d.get("event_max_days", 3))))
     final = [{k: r.get(k) for k in RECORD_KEYS} for r in reversed(records)]
+    info['database_synced'] = database.upsert(final)
     n = write_jsonl_atomic(cfg.path("jsonl"), final)
     info["written"] = n
     do_txt = cfg.settings.get("output", {}).get("txt_export", True) if txt is None else txt

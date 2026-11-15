@@ -1,0 +1,39 @@
+services:
+  parser:
+    image: utmn-media-parser:local
+    build:
+      context: .
+      dockerfile: Dockerfile.parser
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  backend:
+    image: utmn-media-backend:local
+    build: ./backend
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

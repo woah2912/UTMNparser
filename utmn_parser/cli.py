@@ -237,6 +237,13 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--refresh", action="store_true", help="игнорировать журнал посещённых URL")
 
     sub.add_parser("check", help="проверить robots.txt / AI-opt-out / доступность всех источников")
+    sub.add_parser('db-import', help='импортировать итоговый JSONL в SQLite без загрузки сайтов')
+    sub.add_parser('update', help='дозагрузка до сегодня, SQLite, JSONL и отчёт')
+    sub.add_parser('worker', help='отдельный процесс автосбора без веб-сервера')
+    sp = sub.add_parser('serve', help='дашборд и автоматический сбор каждые 30 минут')
+    sp.add_argument('--host', default='127.0.0.1')
+    sp.add_argument('--port', type=int, default=8000)
+    sp.add_argument('--no-scheduler', action='store_true', help='только дашборд, без загрузки сайтов')
     sp = sub.add_parser("crawl", help="собрать статьи")
     period_args(sp)
     source_args(sp)
@@ -258,6 +265,27 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     cfg = Config(a.config) if a.config else Config()
     setup_logging(cfg, a.verbose)
+    if a.cmd == 'worker':
+        from .monitor import run_worker
+        run_worker(cfg)
+        return 0
+    if a.cmd == 'db-import':
+        from .database import Database, database_path
+        from .locking import parser_lock
+        with parser_lock(cfg):
+            db = Database(database_path(cfg))
+            count = db.import_jsonl(cfg.path('jsonl'))
+        print(f'В SQLite синхронизировано {count} статей: {db.path}')
+        return 0
+    if a.cmd == 'update':
+        from .monitor import update
+        with prevent_sleep():
+            result = update(cfg)
+        return 0 if result == 'ok' else 1
+    if a.cmd == 'serve':
+        from .web import serve
+        serve(cfg, a.host, a.port, not a.no_scheduler)
+        return 0
     if a.cmd == "check":
         return cmd_check(cfg, a)
     if a.cmd == "crawl":

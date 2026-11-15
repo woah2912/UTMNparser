@@ -16,3 +16,11 @@ reports/runs/
 # профиль браузера (куки, сессии) и отладочные дампы — не коммитить
 data/browser_profile/
 rg_api_response.json
+
+# SQLite — создаётся импортом JSONL; не коммитить рабочую базу и её WAL.
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+.env
+utmn-images.tar

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ТюмГУ · Медиамониторинг</title>
+<style>
+:root{color-scheme:light;--ink:#192f37;--muted:#62747b;--line:#dce4e6;--accent:#166b68}*{box-sizing:border-box}body{margin:0;background:#f5f7f7;color:var(--ink);font:16px/1.6 system-ui,sans-serif}header{background:#123d42;color:white;padding:30px max(24px,calc((100vw - 1120px)/2))}header p{margin:0;color:#b9d2d3;font-size:13px;letter-spacing:.08em}h1{font-size:29px;margin:4px 0}main{max-width:1168px;margin:auto;padding:28px 24px}a{color:var(--accent)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}.stat,article,.runs{background:white;border:1px solid var(--line);border-radius:12px;padding:20px}.stat strong{font-size:26px;display:block}.muted,small{color:var(--muted)}.filters{display:flex;gap:12px;margin:20px 0}input,select,button{font:inherit;border:1px solid #bccbcd;border-radius:8px;padding:10px 14px;background:white;color:var(--ink)}input{flex:1;min-width:100px}button{cursor:pointer}button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.4;cursor:default}article{margin:12px 0}article h2{font-size:20px;margin:6px 0}article p{margin:8px 0}.title{background:none;border:0;padding:0;text-align:left;color:var(--ink);font-size:20px;font-weight:650}.title:hover{color:var(--accent)}.meta{font-size:13px;color:var(--muted)}.tag{display:inline-block;background:#edf5f4;border-radius:5px;padding:2px 8px;font-size:12px;margin:4px 6px 0 0}.pager{display:flex;align-items:center;justify-content:space-between;margin:24px 0}.error{color:#a13332;background:#fff0ed;padding:12px;border-radius:8px}.runs{margin-top:30px}summary{cursor:pointer;font-weight:600}.run{border-top:1px solid var(--line);padding:10px 0;font-size:14px}dialog{border:1px solid var(--line);border-radius:14px;max-width:850px;width:calc(100% - 32px);max-height:85vh;padding:28px}dialog::backdrop{background:#112e3c80}#fulltext{white-space:pre-wrap}dialog h2{line-height:1.4}#close{float:right}footer{color:var(--muted);font-size:13px;margin:28px 0}@media(max-width:650px){.stats{grid-template-columns:1fr}.filters{flex-wrap:wrap}.filters input{flex-basis:100%}h1{font-size:24px}.stat strong{font-size:22px}}
+</style>
+</head>
+<body>
+<header><p>ТЮМЕНСКИЙ ГОСУДАРСТВЕННЫЙ УНИВЕРСИТЕТ</p><h1>Медиамониторинг СМИ</h1><span>Публикации, источники и история сбора</span></header>
+<main>
+<section class="stats" aria-label="Сводка"><div class="stat"><span class="muted">Статей в базе</span><strong id="total">—</strong></div><div class="stat"><span class="muted">Источников с публикациями</span><strong id="sources-count">—</strong></div><div class="stat"><span class="muted">Автоматический сбор</span><strong id="scheduler">—</strong><small id="next"></small></div></section>
+<form class="filters" id="filters"><input id="q" aria-label="Поиск" placeholder="Поиск по заголовку и тексту"><select id="source" aria-label="Источник"><option value="">Все источники</option></select><button class="primary">Найти</button><button type="button" id="refresh">Обновить</button></form>
+<div id="error" role="alert" hidden class="error"></div><p id="found" class="muted" aria-live="polite">Загрузка публикаций…</p><section id="articles" aria-label="Публикации"></section>
+<nav class="pager" aria-label="Страницы"><button id="prev">← Назад</button><span id="page"></span><button id="nextpage">Далее →</button></nav>
+<details class="runs"><summary>История последних запусков</summary><div id="runs"></div></details>
+<footer>Темы и тональность-кандидат — словарные подсказки, а не проверенная разметка. Страница обновляется каждые 30 секунд.</footer>
+</main>
+<dialog id="detail"><button id="close" aria-label="Закрыть">Закрыть ×</button><h2 id="detail-title"></h2><p id="detail-meta" class="meta"></p><a id="original" target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a><p id="fulltext"></p></dialog>
+<script>
+let page=1, total=0, busy=false;
+const $=id=>document.getElementById(id);
+const date=s=>s?new Date(s).toLocaleString('ru-RU',{timeZone:'Asia/Yekaterinburg'}):'—';
+const labels={positive:'позитивная',negative:'негативная',neutral:'нейтральная'};
+const statuses={ok:'Завершён',partial:'Завершён с ошибками источников',error:'Ошибка',running:'Выполняется',interrupted:'Прерван'};
+function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;}
+async function api(url){const r=await fetch(url);if(!r.ok)throw Error('Ошибка запроса: '+r.status);return r.json();}
+async function openArticle(id){try{const r=await api('/api/articles/'+encodeURIComponent(id));$('detail-title').textContent=r.title;$('detail-meta').textContent=r.source_name+' · '+date(r.published_at);$('fulltext').textContent=r.text;const u=new URL(r.url);$('original').removeAttribute('href');if(['http:','https:'].includes(u.protocol))$('original').href=u.href;$('detail').showModal();}catch(e){$('error').hidden=false;$('error').textContent=e.message;}}
+async function refresh(){if(busy)return;busy=true;try{
+ const s=await api('/api/status');$('total').textContent=s.total.toLocaleString('ru-RU');$('sources-count').textContent=s.sources.length;
+ const current=$('source').value;$('source').replaceChildren(new Option('Все источники',''));for(const x of s.sources)$('source').add(new Option(x.source_name+' ('+x.count+')',x.source));$('source').value=current;
+ const sc=s.scheduler;$('scheduler').textContent=sc.running?'Собираем…':sc.enabled?'Каждые '+sc.interval_minutes+' мин':'Отключён';$('next').textContent=sc.error?'Последний запуск: '+sc.error:sc.next_run?'Следующий: '+date(sc.next_run):'';
+ const q=new URLSearchParams({q:$('q').value,source:$('source').value,page,page_size:25});const r=await api('/api/articles?'+q);total=r.total;
+ $('found').textContent='Найдено публикаций: '+total;$('articles').replaceChildren();
+ for(const a of r.items){const el=node('article','');el.append(node('div',a.source_name+' · '+date(a.published_at),'meta'));const h=node('h2','');const b=node('button',a.title,'title');b.onclick=()=>openArticle(a.id);h.append(b);el.append(h,node('p',a.lead));for(const t of a.topic_candidates||[])el.append(node('span',t,'tag'));el.append(node('div','Тональность-кандидат: '+(labels[a.sentiment_candidate]||'—'),'meta'));$('articles').append(el);}
+ if(!r.items.length)$('articles').append(node('p','Публикаций по этому запросу нет.','muted'));
+ $('page').textContent=page+' / '+Math.max(1,Math.ceil(total/25));$('prev').disabled=page===1;$('nextpage').disabled=page*25>=total;
+ $('runs').replaceChildren();if(!s.runs.length)$('runs').append(node('p','Автоматический сбор ещё не запускался.','muted'));
+ for(const r of s.runs){const el=node('div',date(r.started_at)+' — '+(statuses[r.status]||r.status),'run');if(r.details.error)el.append(node('p',r.details.error));for(const src of r.details.sources||[])el.append(node('div',(src.name||src.source)+': '+src.status+'; найдено '+(src.stats?.relevant||0)+', ошибок загрузки '+(src.stats?.errors||0),'meta'));$('runs').append(el);}
+ $('error').hidden=true;
+ }catch(e){$('error').textContent='Не удалось обновить страницу. '+e.message;$('error').hidden=false;}finally{busy=false;}}
+$('filters').onsubmit=e=>{e.preventDefault();page=1;refresh();};$('refresh').onclick=refresh;$('prev').onclick=()=>{page--;refresh();};$('nextpage').onclick=()=>{page++;refresh();};$('close').onclick=()=>$('detail').close();refresh();setInterval(refresh,30000);
+</script></body></html>

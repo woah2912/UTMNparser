@@ -1,0 +1,9 @@
+.git
+.venv
+**/__pycache__
+data
+logs
+reports
+rg_api_response.json
+.env
+*.sqlite3*
