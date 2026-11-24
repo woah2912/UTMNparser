@@ -23,7 +23,10 @@ let page=1, total=0, busy=false;
 const $=id=>document.getElementById(id);
 const date=s=>s?new Date(s).toLocaleString('ru-RU',{timeZone:'Asia/Yekaterinburg'}):'—';
 const labels={positive:'позитивная',negative:'негативная',neutral:'нейтральная'};
-const statuses={ok:'Завершён',partial:'Завершён с ошибками источников',error:'Ошибка',running:'Выполняется',interrupted:'Прерван'};
+const statuses={ok:'Завершён',partial:'Завершён с ошибками источников',error:'Ошибка',running:'Выполняется',interrupted:'Прерван',invalid_config:'Ошибка конфигурации',
+ blocked_robots:'Обход запрещён robots.txt',incomplete_robots:'Архив проверен не полностью: robots.txt',
+ incomplete_errors:'Обход с ошибками загрузки или извлечения',blocked_antibot:'Остановлен антибот-защитой',
+ no_candidates:'Ссылок на статьи не найдено'};
 function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;}
 async function api(url){const r=await fetch(url);if(!r.ok)throw Error('Ошибка запроса: '+r.status);return r.json();}
 async function openArticle(id){try{const r=await api('/api/articles/'+encodeURIComponent(id));$('detail-title').textContent=r.title;$('detail-meta').textContent=r.source_name+' · '+date(r.published_at);$('fulltext').textContent=r.text;const u=new URL(r.url);$('original').removeAttribute('href');if(['http:','https:'].includes(u.protocol))$('original').href=u.href;$('detail').showModal();}catch(e){$('error').hidden=false;$('error').textContent=e.message;}}
@@ -37,7 +40,7 @@ async function refresh(){if(busy)return;busy=true;try{
  if(!r.items.length)$('articles').append(node('p','Публикаций по этому запросу нет.','muted'));
  $('page').textContent=page+' / '+Math.max(1,Math.ceil(total/25));$('prev').disabled=page===1;$('nextpage').disabled=page*25>=total;
  $('runs').replaceChildren();if(!s.runs.length)$('runs').append(node('p','Автоматический сбор ещё не запускался.','muted'));
- for(const r of s.runs){const el=node('div',date(r.started_at)+' — '+(statuses[r.status]||r.status),'run');if(r.details.error)el.append(node('p',r.details.error));for(const src of r.details.sources||[])el.append(node('div',(src.name||src.source)+': '+src.status+'; найдено '+(src.stats?.relevant||0)+', ошибок загрузки '+(src.stats?.errors||0),'meta'));$('runs').append(el);}
+ for(const r of s.runs){const el=node('div',date(r.started_at)+' — '+(statuses[r.status]||r.status),'run');if(r.details.error)el.append(node('p',r.details.error));for(const src of r.details.sources||[])el.append(node('div',(src.name||src.source)+': '+(statuses[src.status]||src.status)+'; найдено '+(src.stats?.relevant||0)+', ошибок загрузки '+(src.stats?.errors||0),'meta'));$('runs').append(el);}
  $('error').hidden=true;
  }catch(e){$('error').textContent='Не удалось обновить страницу. '+e.message;$('error').hidden=false;}finally{busy=false;}}
 $('filters').onsubmit=e=>{e.preventDefault();page=1;refresh();};$('refresh').onclick=refresh;$('prev').onclick=()=>{page--;refresh();};$('nextpage').onclick=()=>{page++;refresh();};$('close').onclick=()=>$('detail').close();refresh();setInterval(refresh,30000);

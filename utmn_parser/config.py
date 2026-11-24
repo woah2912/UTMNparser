@@ -7,14 +7,35 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import yaml
+from yaml.constructor import ConstructorError
+
+from .config_schema import Keywords, Settings, Sources, Taxonomy, validate_config
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = ROOT / "config"
 
 
+class UniqueKeyLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        keys = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node, deep=deep)
+            if not isinstance(key, (str, int)):
+                raise ConstructorError(None, None, "недопустимый ключ YAML", key_node.start_mark)
+            if key in keys:
+                raise ConstructorError(None, None, f"повтор ключа {key!r}", key_node.start_mark)
+            keys.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
 def load_yaml(path: Path) -> dict[str, Any]:
     with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        data = yaml.load(f, Loader=UniqueKeyLoader)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: ожидается словарь YAML")
+    return data
 
 
 def _to_date(v: Any) -> dt.date:
@@ -64,12 +85,16 @@ class Period:
 class Config:
     def __init__(self, config_dir: Path | str = CONFIG_DIR):
         self.dir = Path(config_dir)
-        self.settings = load_yaml(self.dir / "settings.yaml")
+        settings = self.dir / "settings.yaml"
+        sources = self.dir / "sources.yaml"
+        keywords = self.dir / "keywords.yaml"
+        taxonomy = self.dir / "taxonomy.yaml"
+        self.settings = validate_config(load_yaml(settings), Settings, settings)
         self.sources: dict[str, dict[str, Any]] = {
-            str(k): v for k, v in load_yaml(self.dir / "sources.yaml").get("sources", {}).items()
+            str(k): v for k, v in validate_config(load_yaml(sources), Sources, sources)["sources"].items()
         }
-        self.keywords = load_yaml(self.dir / "keywords.yaml")
-        self.taxonomy = load_yaml(self.dir / "taxonomy.yaml")
+        self.keywords = validate_config(load_yaml(keywords), Keywords, keywords)
+        self.taxonomy = validate_config(load_yaml(taxonomy), Taxonomy, taxonomy)
 
         ua = self.http.get("user_agent", "")
         try:

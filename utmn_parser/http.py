@@ -108,7 +108,7 @@ class RobotsEntry:
 
 
 class RobotsCache:
-    """Кэш robots.txt по origin. 4xx → разрешено всё, 5xx/сеть → запрещено всё (как у поисковиков)."""
+    """Кэш robots.txt по origin. Отказ в доступе и ошибки сервера останавливают обход."""
 
     def __init__(self, user_agent: str, robots_agent: str, limiter: HostLimiter,
                  timeout: float = 20, delay: float = 1.0):
@@ -149,12 +149,14 @@ class RobotsCache:
                 return RobotsEntry(origin, None, "disallow_all", note=f"network error: {e.__class__.__name__}")
         if r.status_code >= 500:
             return RobotsEntry(origin, r.status_code, "disallow_all", note="5xx")
+        if r.status_code in (401, 403, 429):
+            return RobotsEntry(origin, r.status_code, "disallow_all", note="нет доступа к robots.txt")
         if r.status_code >= 400:
             return RobotsEntry(origin, r.status_code, "allow_all", note="robots.txt отсутствует")
-        text = decode_body(r.content, r.headers.get("content-type", ""))
-        if "<html" in text[:1000].lower():
-            # вместо robots.txt отдали HTML (часто — антибот-заглушка)
-            return RobotsEntry(origin, r.status_code, "allow_all", raw=text[:2000],
+        content_type = r.headers.get("content-type", "")
+        text = decode_body(r.content, content_type)
+        if "text/html" in content_type.lower() or text.lstrip("\ufeff \t\r\n").startswith("<"):
+            return RobotsEntry(origin, r.status_code, "disallow_all", raw=text[:2000],
                                note="вместо robots.txt получен HTML")
         agents = {m.strip().lower() for m in re.findall(r"(?im)^\s*user-agent\s*:\s*(.+?)\s*$", text)}
         return RobotsEntry(origin, r.status_code, "rules", Protego.parse(text), text, agents=agents)

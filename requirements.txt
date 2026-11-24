@@ -6,11 +6,9 @@ python-dateutil>=2.9
 tzdata>=2024.1          # часовые пояса для zoneinfo на Windows
 protego>=0.3            # парсер robots.txt с поддержкой wildcard (*, $) и Crawl-delay
 pydantic>=2.6           # валидация итогового JSONL
+trafilatura>=2,<3
+datasketch>=1.6.5,<3
 
-# Опционально — JS-рендеринг (источники с render: js):
-#   pip install playwright
-#   python -m playwright install chromium
-# JS-рендеринг и обход антибот-защиты (источники с render: js):
+# JS-рендеринг (источники с render: js). Браузер: python -m playwright install chromium
 playwright>=1.40.0
-playwright-stealth>=1.0.6
 curl_cffi>=0.7  # используется существующим адаптером rg_api.py

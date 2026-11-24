@@ -1,20 +1,16 @@
 import copy
 import datetime as dt
-import json
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import HTTPError
-from urllib.request import urlopen
 
-from utmn_parser.config import Config, Period, ROOT
+from utmn_parser.config import Config, Period
 from utmn_parser.database import Database, database_path
 from utmn_parser.locking import parser_lock
 from utmn_parser.monitor import Scheduler, update
 from utmn_parser.pipeline import build_dataset
-from utmn_parser.web import make_server
 
 
 class MonitoringTests(unittest.TestCase):
@@ -28,7 +24,25 @@ class MonitoringTests(unittest.TestCase):
         for key in ('jsonl', 'state_dir', 'raw_dir', 'reports_dir', 'txt_dir'):
             self.cfg.settings['output'][key] = str(self.root / key)
         self.cfg.settings['output']['txt_export'] = False
-        self.record = json.loads((ROOT / 'data/articles.jsonl').read_text(encoding='utf-8').splitlines()[0])
+        article_text = (
+            'Учёные Тюменского государственного университета представили результаты нового исследования. '
+            'На семинаре сотрудники ТюмГУ обсудили с участниками научные материалы и планы следующего проекта.'
+        )
+        published = '2026-11-09T12:00:00+05:00'
+        self.record = {
+            'id': 'ria-test-fixture', 'url': 'https://example.org/test-article',
+            'source': 'ria', 'source_name': 'Тестовое СМИ', 'source_priority': 2,
+            'title': 'Учёные ТюмГУ представили результаты исследования',
+            'lead': article_text, 'text': article_text, 'text_len': len(article_text),
+            'published_at': published, 'collected_at': published, 'is_ad': False,
+            'matched_keywords': ['ТюмГУ'], 'matched_fragments': {'text': ['ТюмГУ']},
+            'relevance_score': 5.0, 'mention_prominence': 'title', 'mention_count': 3,
+            'topic_candidates': ['наука и исследования'], 'topic_candidates_scores': {},
+            'sentiment_candidate': 'neutral', 'sentiment_candidate_score': 0.0,
+            'sentiment_candidate_hits': {}, 'sentiment': None, 'topic': None, 'topic_primary': None,
+            'text_hash': 'a' * 40, 'dup_group': 'ria-test-fixture', 'dup_group_size': 1,
+            'is_dup_canonical': True, 'similar_articles': [], 'parser_version': 'test',
+        }
         self.db = Database(database_path(self.cfg))
 
     def test_idempotent_import_and_annotation_preservation(self):
@@ -140,31 +154,3 @@ class MonitoringTests(unittest.TestCase):
                 thread.start()
                 thread.join()
                 self.assertEqual(failures, [True])
-
-    def test_http_list_detail_and_validation(self):
-        self.db.upsert([self.record])
-        server = make_server(self.cfg, port=0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        base = f'http://127.0.0.1:{server.server_port}'
-        try:
-            with urlopen(base + '/') as r:
-                self.assertIn('Медиамониторинг', r.read().decode())
-            with urlopen(base + '/api/articles') as r:
-                data = json.load(r)
-                self.assertEqual(data['total'], 1)
-                self.assertNotIn('text', data['items'][0])
-            with urlopen(base + '/api/articles/' + self.record['id']) as r:
-                self.assertEqual(json.load(r)['text'], self.record['text'])
-            with self.assertRaises(HTTPError) as error:
-                urlopen(base + '/api/articles?page=-1')
-            self.assertEqual(error.exception.code, 400)
-            error.exception.close()
-            with self.assertRaises(HTTPError) as error:
-                urlopen(base + '/api/articles/missing')
-            self.assertEqual(error.exception.code, 404)
-            error.exception.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()

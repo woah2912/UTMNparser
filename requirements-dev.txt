@@ -1,0 +1,3 @@
+-r requirements.txt
+-r backend/requirements.txt
+httpx>=0.27,<1

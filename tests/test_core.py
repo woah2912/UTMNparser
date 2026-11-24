@@ -147,8 +147,9 @@ class TestExtract(unittest.TestCase):
         "author":[{"@type":"Person","name":"Вслух.ру"}]}</script></head><body>
         <h1 class="bread__title">Заголовок новости</h1><div class="post"><div class="post__date">2 ноября, 16:47</div>
         <h2 class="post__anons">Анонс новости.</h2>
-        <div class="post__text"><p>Первый абзац новости про ТюмГУ, достаточно длинный для лида.</p>
-        <p>Второй абзац с <a href="#">ссылкой</a> внутри.</p><p>Подписывайтесь на наш Telegram-канал</p></div></div></body></html>"""
+        <div class="post__text"><p>Первый абзац новости про ТюмГУ. Студенты университета представили результаты учебного проекта на открытом семинаре кафедры и ответили на вопросы участников.</p>
+        <p>Второй абзац с <a href="#">ссылкой</a> внутри. Организаторы опубликовали программу встречи и материалы докладов, чтобы участники могли обсудить их на следующем занятии.</p>
+        <p>Подписывайтесь на наш Telegram-канал</p></div></div></body></html>"""
         x = Extractor(CFG.sources["vsluh"], CFG.extract).extract(html, "https://vsluh.ru/novosti/a/b_1/", REF)
         self.assertEqual(x.title, "Заголовок новости")
         self.assertEqual(x.subtitle, "Анонс новости.")

@@ -14,7 +14,10 @@ import hashlib
 import math
 import re
 import zlib
-from collections import Counter
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
+
+from datasketch import MinHash, MinHashLSH, MinHashLSHEnsemble
 
 _STOP = set("""этот этого этой также которые который которая которых более может будет было были года году
 тюмени тюменской области тюменская тюменский тюменского тюменцы тюменцев тюменец сообщает рассказал
@@ -69,6 +72,34 @@ def _date(r: dict) -> dt.date | None:
         return None
 
 
+def _copy_candidates(shingle_sets: list[set[int]], jaccard: float, containment: float) -> list[set[int]]:
+    """Два индекса учитывают и перепечатки, и вхождение короткого текста."""
+    candidates: list[set[int]] = [set() for _ in shingle_sets]
+    if min(jaccard, containment) == 0:
+        return [set(range(i + 1, len(shingle_sets))) if a else set()
+                for i, a in enumerate(shingle_sets)]
+    signatures = {}
+    for i, values in enumerate(shingle_sets):
+        if values:
+            signature = MinHash(num_perm=128)
+            signature.update_batch([n.to_bytes(4, "big") for n in sorted(values)])
+            signatures[i] = signature
+    if not signatures:
+        return candidates
+    # Порог поиска ниже порога итоговой проверки, чтобы снизить число пропусков LSH.
+    jaccard_index = MinHashLSH(threshold=jaccard * 0.75, num_perm=128, weights=(0.2, 0.8))
+    containment_index = MinHashLSHEnsemble(threshold=containment * 0.75, num_perm=128, weights=(0.2, 0.8))
+    containment_index.index([(i, signature, len(shingle_sets[i])) for i, signature in signatures.items()])
+    for i, signature in signatures.items():
+        for j in jaccard_index.query(signature):
+            candidates[j].add(i)
+        jaccard_index.insert(i, signature)
+        for j in containment_index.query(signature, len(shingle_sets[i])):
+            if i != j:
+                candidates[min(i, j)].add(max(i, j))
+    return candidates
+
+
 class _DSU:
     def __init__(self, n):
         self.p = list(range(n))
@@ -96,13 +127,26 @@ def assign_duplicates(records: list[dict], k: int = 4, jaccard_thr: float = 0.5,
     sh = [shingles(r.get("text", ""), k) for r in records]
     ev = event_vectors(records)
     dates = [_date(r) for r in records]
+    dated = sorted((date.toordinal(), i) for i, date in enumerate(dates) if date)
+    ordinals = [day for day, _ in dated]
+    copy_candidates = _copy_candidates(sh, jaccard_thr, containment_thr)
     dsu = _DSU(n)
     similar: list[list[dict]] = [[] for _ in range(n)]
     cnt = Counter()
-    for r in records:
+    exact_groups: dict[str, list[int]] = defaultdict(list)
+    for i, r in enumerate(records):
         r["text_hash"] = text_hash(r.get("text", ""))
+        exact_groups[r["text_hash"]].append(i)
+    next_exact = {i: group[pos + 1:] for group in exact_groups.values() if len(group) > 1
+                  for pos, i in enumerate(group)}
     for i in range(n):
-        for j in range(i + 1, n):
+        candidates = copy_candidates[i] | set(next_exact.get(i, ()))
+        if dates[i]:
+            day = dates[i].toordinal()
+            lo = bisect_left(ordinals, day - event_max_days)
+            hi = bisect_right(ordinals, day + event_max_days)
+            candidates.update(j for _, j in dated[lo:hi] if i < j)
+        for j in sorted(candidates):
             kind, sim = None, 0.0
             a, b = sh[i], sh[j]
             if records[i]["text_hash"] == records[j]["text_hash"]:

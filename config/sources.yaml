@@ -57,7 +57,7 @@ sources:
       author_selector: ".post .post__author"
       subtitle_selector: ".post__anons"
       body_selector: ".post__text"
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]
       generic_authors: ["Вслух.ру", "Вслух.ru", "Вслух"]
 
   tumentoday:
@@ -84,7 +84,7 @@ sources:
       date_selector: ".news-title .info"
       author_selector: ".news-title .info a[href*='/author/']"
       body_selector: ".news-detail .news-text"
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]
       strip_query: true
       generic_authors: ["Тюменская область сегодня"]
 
@@ -112,7 +112,7 @@ sources:
       body_selector: "article div[class*='mt-[28px]']"
       author_selector: "article figcaption div[class*='text-[#232323]']"
       url_date_regex: '/novosti/(\d{4})/(\d{2})/(\d{2})/'
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]
       generic_authors: ["TYUMEN.ONE", "Тюмень 1"]
 
   "72ru":
@@ -138,7 +138,7 @@ sources:
       # Ускорение (опционально): исключить рубрики, где ТюмГУ почти не встречается
       # exclude_url_regex: '/text/(world|auto|horoscope)/'
     extract:
-      body_strategy: [jsonld, heuristic]
+      body_strategy: [jsonld, trafilatura]
       url_date_regex: '/text/[a-z_]+/(\d{4})/(\d{2})/(\d{2})/'
 
   kp_tumen:
@@ -160,7 +160,7 @@ sources:
       date_hint_from: [news, lastmod]
       canonical_host: "www.tumen.kp.ru"
     extract:
-      body_strategy: [heuristic, jsonld]
+      body_strategy: [trafilatura, jsonld]
       author_strip_regex: '\s*\|.*$'
       canonical_host: "www.tumen.kp.ru"
       boilerplate: ["Комсомольская правда.{0,30}белом списке"]
@@ -184,7 +184,7 @@ sources:
       date_selector: ".content__date"
       subtitle_selector: ".news-preview-text"
       body_selector: ".news-text"
-      body_strategy: [selector, heuristic]
+      body_strategy: [selector, trafilatura]
 
   tl:
     name: "Тюменская линия"
@@ -219,30 +219,29 @@ sources:
       date_selector: "div.full_news_date, div.category_news_content span, time, span.date"
       subtitle_selector: "div.lead, p.lead, .announce"
       body_selector: "div.article-text, div.content, article"
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]
 
   region_tyumen:
     name: "Регион Тюмень"
     base_url: "https://region-tyumen.ru/"
     priority: 1
     stage: regional
-    enabled: false
-    render: js  # <--- ИЗМЕНИТЬ ЗДЕСЬ (было static)
-    difficulty: высокая # Повышаем сложность, так как нужен браузер
+    enabled: true
+    render: static
+    difficulty: низкая
     timezone: Asia/Yekaterinburg
-    archive_method: "Карта сайта googlenews.xml → sitemap-iblock-1.xml"
-    status_note: "robots.txt запрещает AI-краулеры. Включен рендеринг через Playwright (render: js), так как текст грузится динамически."
-    status_note: "robots.txt запрещает anthropic-ai, GPTBot, CCBot, cohere-ai, Bytespider. Для нас обход разрешен. Селекторы обновлены."
+    archive_method: "Карта сайта sitemap-iblock-1.xml, ссылки раздела articles"
+    status_note: "Заголовок, дата и текст есть в статическом HTML. robots.txt содержит ограничения для ряда AI-краулеров."
     discovery:
       method: sitemap
       sitemaps: ["https://region-tyumen.ru/sitemap-iblock-1.xml"]
-      article_url_regex: '^https://region-tyumen\.ru/.+'
+      article_url_regex: '^https://region-tyumen\.ru/articles/[^/]+/[^/?#]+/?$'
       date_hint_from: [news, lastmod]
     extract:
-      title_selector: "h1, .news-title, .post-title"
-      date_selector: ".date, .news-date, time"
-      body_selector: ".news-text, .post-content, article, .text"
-      body_strategy: [selector, heuristic, jsonld]
+      title_selector: ".view_news_titel, h1"
+      date_selector: ".view_news_time, time"
+      body_selector: ".view_news_text_list, [itemprop='articleBody']"
+      body_strategy: [selector, trafilatura, jsonld]
 
   nashgorod:
     name: "Наш город"
@@ -260,7 +259,7 @@ sources:
       pages: ["https://nashgorod.ru/"]
       article_url_regex: '^https://nashgorod\.ru/.+'
     extract:
-      body_strategy: [jsonld, heuristic]
+      body_strategy: [jsonld, trafilatura]
 
   # ───────────────────────── Приоритет 2 — федеральные ─────────────────────────
   # Подключаются отдельным этапом (см. README, «Оценка трудозатрат»).
@@ -304,7 +303,7 @@ sources:
         - "div.article__block[data-type=banner]"
         - "div.article__block[data-type=media]"
         - "div.article__block[data-type=photolenta]"
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]
       paragraph_strip_regex: '^[А-ЯЁ][А-ЯЁ\- ]{1,40}, \d{1,2} [а-я]{3,4}\.? — РИА Новости\.?\s*'
 
   tass:
@@ -316,14 +315,14 @@ sources:
     render: js
     difficulty: высокая
     timezone: Europe/Moscow
-    archive_method: "/search и */api/* закрыты в robots.txt; sitemap в robots не указан"
-    status_note: "Антибот-защита ServicePipe (JS-челлендж) на всех страницах, включая robots.txt. Обход защиты не делаем: только API/подписка ТАСС или разрешение"
+    archive_method: "Карта сайта sitemap.xml, указанная в robots.txt ТАСС"
+    status_note: "При запросе нашим User-Agent вместо robots.txt приходит HTML. Для подключения нужен доступ от редакции или новостная лента по подписке."
     discovery:
-      method: pages
-      pages: []
+      method: sitemap
+      sitemaps: ["https://tass.ru/sitemap.xml"]
       article_url_regex: '^https://tass\.ru/[a-z-]+/\d+$'
     extract:
-      body_strategy: [jsonld, heuristic]
+      body_strategy: [jsonld, trafilatura]
 
   ura:
     name: "Ура.Ру"
@@ -341,7 +340,7 @@ sources:
       sitemaps: ["https://ura.news/sitemap_google_news.xml"]
       article_url_regex: '^https://ura\.news/news/\d+$'
     extract:
-      body_strategy: [jsonld, heuristic]
+      body_strategy: [jsonld, trafilatura]
 
   rg:
     name: "Российская газета"
@@ -362,4 +361,4 @@ sources:
       date_selector: "a.ContentMetaDefault_date__wS0te, a[href*='/date/'], time"
       subtitle_selector: "div.article__lead, h2.subtitle"
       body_selector: "div.article__text, div.text-block, article"
-      body_strategy: [selector, heuristic, jsonld]
+      body_strategy: [selector, trafilatura, jsonld]

@@ -13,6 +13,7 @@ from typing import Any
 
 from . import __version__
 from .config import Config, Period
+from .config_schema import DiscoverySettings
 from .dates import parse_iso, to_iso, zone
 from .dedup import assign_duplicates
 from .discovery import make_discovery, normalize_url
@@ -102,6 +103,12 @@ class SourceRunner:
 
     def _run(self) -> None:
         cfg, scfg = self.cfg, self.scfg
+        try:
+            DiscoverySettings.model_validate(scfg.get("discovery", {})).validate_entries(scfg.get("render", "static"))
+        except ValueError as e:
+            self.info.update(status="invalid_config", error=str(e))
+            self.log.error("%s", e)
+            return
         base = scfg["base_url"]
         robots = self.shared.robots
         rentry = robots.entry(base)
@@ -256,6 +263,17 @@ class SourceRunner:
         finally:
             for k, v in discovery.stats.items():
                 self.stats[f"discovery_{k}"] += v
+            if self.info["status"] == "ok":
+                if self.stats["robots_blocked"] or any(
+                    v for k, v in discovery.stats.items() if k.endswith("pages_robots_blocked")
+                ):
+                    self.info["status"] = "incomplete_robots"
+                elif self.stats["errors"] or self.stats["extract_failed"] or any(
+                    v for k, v in discovery.stats.items() if k.endswith("page_errors")
+                ):
+                    self.info["status"] = "incomplete_errors"
+                elif not self.stats["discovered"]:
+                    self.info["status"] = "no_candidates"
 
 
 @exclusive

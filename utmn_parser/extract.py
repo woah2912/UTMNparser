@@ -8,10 +8,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from copy import copy
 from dataclasses import dataclass, field
 from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag
+from trafilatura import extract as extract_main_text
 
 from .dates import date_from_url, parse_date
 
@@ -124,23 +126,6 @@ def block_paragraphs(el: Tag) -> list[str]:
     return [p for p in (clean_ws(x) for x in txt.split("\n")) if p]
 
 
-def heuristic_body(soup: BeautifulSoup) -> Tag | None:
-    best, best_score = None, 0
-    for el in soup.find_all(["div", "article", "section", "main", "td"]):
-        score = 0
-        for p in el.find_all("p", recursive=False):
-            t = p.get_text(" ", strip=True)
-            if len(t) < 25:
-                continue
-            link_len = sum(len(a.get_text(strip=True)) for a in p.find_all("a"))
-            if link_len > 0.6 * len(t):
-                continue
-            score += len(t)
-        if score > best_score:
-            best, best_score = el, score
-    return best if best_score >= 200 else None
-
-
 # ---------------------------------------------------------------- main
 class Extractor:
     def __init__(self, source_cfg: dict, global_extract_cfg: dict):
@@ -148,6 +133,7 @@ class Extractor:
         self.x = source_cfg.get("extract", {}) or {}
         self.tz = source_cfg.get("timezone", "Asia/Yekaterinburg")
         self.source_name = source_cfg.get("name", "")
+        self.min_text_len = int(global_extract_cfg.get("min_text_len", 200))
         bp = list(global_extract_cfg.get("boilerplate", [])) + list(self.x.get("boilerplate", []))
         self.boilerplate = [re.compile(p, re.I) for p in bp]
         self.tail_boilerplate = [re.compile(p, re.I) for p in global_extract_cfg.get("tail_boilerplate", [])]
@@ -200,10 +186,8 @@ class Extractor:
         # --- текст
         for tag in soup(JUNK_TAGS):
             tag.decompose()
-        paragraphs, method = self._body(soup, ld)
-        raw_joined = "\n".join(paragraphs)
+        paragraphs, method, raw_joined = self._body(soup, ld, url, out.title, out.subtitle)
         out.is_ad = "erid=" in url.lower() or any(r.search(raw_joined) for r in self.ad_markers)
-        paragraphs = self._clean_paragraphs(paragraphs, out.title, out.subtitle)
         out.paragraphs, out.body_method = paragraphs, method
         out.text = "\n\n".join(paragraphs)
         out.lead = next((p for p in paragraphs if len(p) >= 40 and not CAPTION_RE.match(p)),
@@ -253,40 +237,39 @@ class Extractor:
             return dt.datetime.combine(ud, dt.time(), ref.tzinfo if ref else None), "url"
         return None, None
 
-    def _body(self, soup, ld) -> tuple[list[str], str | None]:
-        strategy = self.x.get("body_strategy", ["selector", "heuristic", "jsonld"])
+    def _body(self, soup, ld, url, title, subtitle) -> tuple[list[str], str | None, str]:
+        strategy = self.x.get("body_strategy", ["selector", "jsonld", "trafilatura"])
         for st in strategy:
+            paragraphs = []
             if st == "selector" and self.x.get("body_selector"):
                 el = _select_one(soup, self.x["body_selector"])
                 if el is not None:
+                    # Изменения DOM не должны влиять на следующий способ извлечения.
+                    el = copy(el)
                     for sel in _as_list(self.x.get("remove_selectors")):
                         for r in el.select(sel):
                             r.decompose()
-                    ps = block_paragraphs(el)
-                    # ДОБАВЛЕНО: проверяем, что текст не просто пустой, а содержит хотя бы 200 символов
-                    if sum(map(len, ps)) >= 200:
-                        return ps, "selector"
+                    paragraphs = block_paragraphs(el)
             elif st == "jsonld":
                 body = ld.get("articleBody")
-                if isinstance(body, str) and len(body) >= 200:
+                if isinstance(body, str):
                     body = BeautifulSoup(body, "lxml").get_text("\n") if "<" in body else body
-                    ps = [clean_ws(p) for p in body.split("\n")]
-                    # ДОБАВЛЕНО: проверяем длину
-                    valid_ps = [p for p in ps if p]
-                    if sum(map(len, valid_ps)) >= 200:
-                        return valid_ps, "jsonld"
-            elif st == "heuristic":
-                el = heuristic_body(soup)
-                if el is not None:
-                    ps = block_paragraphs(el)
-                    # ДОБАВЛЕНО: проверяем длину
-                    if sum(map(len, ps)) >= 200:
-                        return ps, "heuristic"
-        return [], None
+                    paragraphs = [clean_ws(p) for p in body.splitlines()]
+            elif st in ("trafilatura", "heuristic"):
+                st = "trafilatura"
+                body = extract_main_text(str(soup), url=url, include_comments=False,
+                                         include_tables=False, favor_precision=True)
+                paragraphs = [clean_ws(p) for p in (body or "").splitlines()]
+            cleaned = self._clean_paragraphs(paragraphs, title, subtitle)
+            if len("\n\n".join(cleaned)) >= self.min_text_len:
+                return cleaned, st, "\n".join(p for p in paragraphs if p)
+        return [], None, ""
 
     def _clean_paragraphs(self, paragraphs: list[str], title: str | None, subtitle: str | None) -> list[str]:
         out: list[str] = []
         for p in paragraphs:
+            if not p:
+                continue
             if self.para_strip:
                 p = self.para_strip.sub("", p).strip()
                 if not p:
