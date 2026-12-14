@@ -2,7 +2,7 @@
 
   python -m utmn_parser check                     проверка robots.txt / AI-opt-out / доступности всех источников
   python -m utmn_parser crawl --stage pilot       сбор (pilot | regional | federal | all) или --sources a,b
-  python -m utmn_parser build                     разметка-подсказки, дедуп, JSONL + txt, отчёт
+  python -m utmn_parser build                     разметка-подсказки, дедуп, JSONL и отчёт
   python -m utmn_parser run --stage pilot         crawl + build (+ авторасширение периода, если включено)
   python -m utmn_parser validate                  проверка итогового JSONL
 """
@@ -78,7 +78,7 @@ def _sources(cfg: Config, a) -> list[str]:
     return cfg.select_sources(names, None if stage == "all" else stage)
 
 
-def cmd_check(cfg: Config, a) -> int:
+def cmd_check(cfg: Config) -> int:
     from .http import Fetcher, FetchError, AntiBotDetected
     from .pipeline import Shared
     from .report import write_check_report
@@ -119,13 +119,13 @@ def cmd_check(cfg: Config, a) -> int:
     return 0
 
 
-def cmd_crawl(cfg: Config, a) -> list[dict]:
+def cmd_crawl(cfg: Config, a) -> None:
     from .pipeline import crawl
     period = _period(cfg, a)
     sources = _sources(cfg, a)
     if not sources:
         print("Нет источников для обхода (проверьте --stage/--sources и enabled в sources.yaml)")
-        return []
+        return
     with prevent_sleep():
         res = crawl(cfg, sources, period, limit=a.limit, refresh=a.refresh)
     print("\nИтоги сбора:")
@@ -135,21 +135,15 @@ def cmd_crawl(cfg: Config, a) -> list[dict]:
               f"релевантных={st.get('relevant', 0):4} нерелевантных={st.get('irrelevant', 0):5} "
               f"ошибок={st.get('errors', 0):3} время={r.get('elapsed_sec', 0) / 60:.1f} мин "
               f"({r.get('sec_per_fetched_article') or '-'} с/статью)")
-    return res
 
 
-def cmd_build(cfg: Config, a, sources_scope: list[str] | None = None) -> dict:
-    from .labeling import WeakLabeler
-    from .pipeline import build_dataset, load_last_runs
-    from .report import build_report
-    from .schema import validate_jsonl
+def cmd_build(cfg: Config, a) -> dict:
+    from .report import build_dataset_report
 
     period = _period(cfg, a)
-    records, info = build_dataset(cfg, period, txt=False if getattr(a, "no_txt", False) else None)
-    v = validate_jsonl(cfg.path("jsonl"), WeakLabeler(cfg.taxonomy).topic_names + ["прочее"],
-                       (period.start, period.end))
-    rep = build_report(cfg, period, records, info, load_last_runs(cfg), v, sources_scope)
-    print(f"\nДатасет: {len(records)} статей → {cfg.path('jsonl')}")
+    rep = build_dataset_report(cfg, period)
+    v = rep['validation']
+    print(f"\nДатасет: {rep['total']} статей → {cfg.path('jsonl')}")
     print(f"Валидация: {'OK' if v.get('ok') else 'ЕСТЬ ОШИБКИ'} ({v['valid']}/{v['lines']})")
     for err in v.get("errors", [])[:5]:
         print("   ", err)
@@ -165,7 +159,7 @@ def cmd_run(cfg: Config, a) -> int:
         a.extended = True
         a.date_from = a.date_to = None
         cmd_crawl(cfg, a)
-        rep = cmd_build(cfg, a)
+        cmd_build(cfg, a)
     return 0
 
 
@@ -175,11 +169,15 @@ def cmd_extract(cfg: Config, a) -> int:
     from .dates import zone
     from .extract import Extractor
     from .pipeline import Shared, make_fetcher
-    from .relevance import RelevanceMatcher
+    from utmn_nlp.relevance import RelevanceMatcher
 
     scfg = cfg.sources[a.source]
     shared = Shared(cfg)
-    f = make_fetcher(cfg, shared, scfg, a.js or (scfg.get("render") == "js" and not a.static))
+    try:
+        f = make_fetcher(cfg, shared, a.js or (scfg.get("render") == "js" and not a.static))
+    except RuntimeError as e:
+        logging.getLogger("utmn").error("%s", e)
+        return 1
     x = Extractor(scfg, cfg.extract)
     m = RelevanceMatcher(cfg.keywords)
     try:
@@ -207,8 +205,8 @@ def cmd_extract(cfg: Config, a) -> int:
 
 
 def cmd_validate(cfg: Config, a) -> int:
-    from .labeling import WeakLabeler
-    from .schema import validate_jsonl
+    from utmn_db.records import validate_jsonl
+    from utmn_nlp.topics import WeakLabeler
     period = _period(cfg, a)
     v = validate_jsonl(cfg.path("jsonl"), WeakLabeler(cfg.taxonomy).topic_names + ["прочее"],
                        (period.start, period.end))
@@ -220,7 +218,7 @@ def cmd_validate(cfg: Config, a) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="utmn_parser", description="Сбор публикаций о ТюмГУ из СМИ")
-    p.add_argument("--config", default=None, help="каталог с YAML-конфигами (по умолчанию ./config)")
+    p.add_argument("--config", default=None, help="каталог с YAML-конфигами (по умолчанию utmn_parser/config)")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -244,21 +242,15 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument('--limit', type=int, default=20, help='максимум публикаций за запуск')
     sp.add_argument('--article-id', action='append', default=[], help='анализ конкретной статьи, можно повторить')
     sub.add_parser('update', help='дозагрузка до сегодня, SQLite, JSONL и отчёт')
-    sub.add_parser('worker', help='отдельный процесс автосбора без веб-сервера')
-    sp = sub.add_parser('serve', help='дашборд и автоматический сбор каждые 30 минут')
-    sp.add_argument('--host', default='127.0.0.1')
-    sp.add_argument('--port', type=int, default=8000)
-    sp.add_argument('--no-scheduler', action='store_true', help='только дашборд, без загрузки сайтов')
+    sub.add_parser('worker', help='автосбор по расписанию')
     sp = sub.add_parser("crawl", help="собрать статьи")
     period_args(sp)
     source_args(sp)
     sp = sub.add_parser("build", help="собрать датасет и отчёт из собранного")
     period_args(sp)
-    sp.add_argument("--no-txt", action="store_true", help="не делать txt-выгрузку")
     sp = sub.add_parser("run", help="crawl + build")
     period_args(sp)
     source_args(sp)
-    sp.add_argument("--no-txt", action="store_true")
     sp = sub.add_parser("validate", help="проверить итоговый JSONL")
     period_args(sp)
     sp = sub.add_parser("extract", help="отладка: извлечь поля из URL статей источника")
@@ -275,10 +267,10 @@ def main(argv: list[str] | None = None) -> int:
         run_worker(cfg)
         return 0
     if a.cmd in ('db-migrate', 'db-import'):
-        from .database import Database, database_path
+        from utmn_db.database import Database
         from .locking import parser_lock
         with parser_lock(cfg):
-            db = Database(database_path(cfg), cfg)
+            db = Database(cfg.database_path, cfg.sources, cfg.keywords)
             if a.cmd == 'db-migrate':
                 print(f'Схема SQLite обновлена: {db.path}')
                 return 0
@@ -291,21 +283,17 @@ def main(argv: list[str] | None = None) -> int:
             result = update(cfg)
         return 0 if result == 'ok' else 1
     if a.cmd == 'analyze-sentiment':
-        from .database import Database, database_path
-        from .sentiment import analyze_batch
+        from utmn_db.database import Database
+        from utmn_nlp.sentiment import analyze_batch
         if a.limit < 1 or not 1 <= a.port <= 65535:
             p.error('укажи положительный --limit и --port в пределах 1–65535')
-        path = database_path(cfg)
+        path = cfg.database_path
         if not path.is_file():
             print(f'База публикаций не найдена: {path}')
             return 1
-        return analyze_batch(Database(path, cfg), a.port, a.article_id, a.limit)
-    if a.cmd == 'serve':
-        from .web import serve
-        serve(cfg, a.host, a.port, not a.no_scheduler)
-        return 0
+        return analyze_batch(Database(path, cfg.sources, cfg.keywords), a.port, a.article_id, a.limit)
     if a.cmd == "check":
-        return cmd_check(cfg, a)
+        return cmd_check(cfg)
     if a.cmd == "crawl":
         cmd_crawl(cfg, a)
         return 0

@@ -52,8 +52,6 @@ class Output(Section):
     state_dir: Name
     reports_dir: Name
     logs_dir: Name
-    txt_dir: Name
-    txt_export: bool = True
 
 
 class Http(Section):
@@ -118,8 +116,11 @@ class Report(Section):
     min_sentiment_share: Ratio = 0.10
 
 
+DEFAULT_DATABASE_PATH = "data/database/monitoring.sqlite3"
+
+
 class DatabaseSettings(Section):
-    path: Name = "data/monitoring.sqlite3"
+    path: Name = DEFAULT_DATABASE_PATH
 
 
 class Monitor(Section):
@@ -144,7 +145,7 @@ class Settings(Section):
 class DiscoverySettings(BaseModel):
     # У специализированных адаптеров есть дополнительные настройки поиска.
     model_config = ConfigDict(strict=True, extra="allow")
-    method: Literal["listing", "date_archive", "sitemap", "pages", "rss", "multi", "scroll", "rg_api"]
+    method: Literal["listing", "date_archive", "sitemap", "pages", "rss", "multi", "rg_api"]
     pages: list[Name] = Field(default_factory=list)
     feeds: list[Name] = Field(default_factory=list)
     sitemaps: list[Name] = Field(default_factory=list)
@@ -166,7 +167,7 @@ class DiscoverySettings(BaseModel):
                        if k.endswith("_regex") and v is not None])
         return self
 
-    def validate_entries(self, render: str) -> None:
+    def validate_entries(self) -> None:
         if self.method == "listing":
             templates = [root.get("url_template") or self.url_template for root in self.roots]
             if not templates:
@@ -178,18 +179,12 @@ class DiscoverySettings(BaseModel):
         field = required.get(self.method)
         if field and not getattr(self, field):
             raise ValueError(f"discovery.{field} не может быть пустым для метода {self.method}")
-        if self.method == "scroll" and render != "js":
-            raise ValueError("scroll требует render: js")
-        if self.method == "scroll" and not self.first_page_url:
-            raise ValueError("scroll требует discovery.first_page_url")
         for part in self.parts:
-            part.validate_entries(render)
+            part.validate_entries()
 
 
 class SourceExtract(BaseModel):
     model_config = ConfigDict(strict=True, extra="allow")
-    body_strategy: list[Literal["selector", "jsonld", "trafilatura", "heuristic"]] = Field(
-        default_factory=lambda: ["selector", "jsonld", "trafilatura"], min_length=1)
     boilerplate: list[Name] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -222,7 +217,7 @@ class Source(Section):
             raise ValueError("base_url должен быть полным HTTP(S)-адресом")
         check_zone(self.timezone)
         if self.enabled:
-            self.discovery.validate_entries(self.render)
+            self.discovery.validate_entries()
         return self
 
 

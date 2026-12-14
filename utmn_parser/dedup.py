@@ -30,12 +30,8 @@ def normalize_text(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def text_hash(t: str) -> str:
-    return hashlib.sha1(normalize_text(t).encode("utf-8")).hexdigest()
-
-
-def shingles(t: str, k: int = 4) -> set[int]:
-    w = normalize_text(t).split()
+def _shingles(normalized: str, k: int) -> set[int]:
+    w = normalized.split()
     if len(w) < k:
         return {zlib.crc32(" ".join(w).encode())} if w else set()
     return {zlib.crc32(" ".join(w[i:i + k]).encode()) for i in range(len(w) - k + 1)}
@@ -79,9 +75,10 @@ def _copy_candidates(shingle_sets: list[set[int]], jaccard: float, containment: 
         return [set(range(i + 1, len(shingle_sets))) if a else set()
                 for i, a in enumerate(shingle_sets)]
     signatures = {}
+    template = MinHash(num_perm=128)
     for i, values in enumerate(shingle_sets):
         if values:
-            signature = MinHash(num_perm=128)
+            signature = template.copy()
             signature.update_batch([n.to_bytes(4, "big") for n in sorted(values)])
             signatures[i] = signature
     if not signatures:
@@ -124,7 +121,14 @@ def assign_duplicates(records: list[dict], k: int = 4, jaccard_thr: float = 0.5,
     Записи должны быть отсортированы по дате публикации (ранние — первыми).
     """
     n = len(records)
-    sh = [shingles(r.get("text", ""), k) for r in records]
+    sh = []
+    exact_groups: dict[str, list[int]] = defaultdict(list)
+    for i, record in enumerate(records):
+        normalized = normalize_text(record.get("text", ""))
+        signature = hashlib.sha1(normalized.encode("utf-8")).hexdigest()
+        record["text_hash"] = signature
+        sh.append(_shingles(normalized, k))
+        exact_groups[signature].append(i)
     ev = event_vectors(records)
     dates = [_date(r) for r in records]
     dated = sorted((date.toordinal(), i) for i, date in enumerate(dates) if date)
@@ -133,10 +137,6 @@ def assign_duplicates(records: list[dict], k: int = 4, jaccard_thr: float = 0.5,
     dsu = _DSU(n)
     similar: list[list[dict]] = [[] for _ in range(n)]
     cnt = Counter()
-    exact_groups: dict[str, list[int]] = defaultdict(list)
-    for i, r in enumerate(records):
-        r["text_hash"] = text_hash(r.get("text", ""))
-        exact_groups[r["text_hash"]].append(i)
     next_exact = {i: group[pos + 1:] for group in exact_groups.values() if len(group) > 1
                   for pos, i in enumerate(group)}
     for i in range(n):

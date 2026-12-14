@@ -8,22 +8,22 @@ import logging
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 from typing import Any
+
+from utmn_db.database import Database
+from utmn_nlp.relevance import RelevanceMatcher
+from utmn_nlp.topics import WeakLabeler, mention_context
 
 from . import __version__
 from .config import Config, Period
-from .config_schema import DiscoverySettings
+from .config.schema import DiscoverySettings
 from .dates import parse_iso, to_iso, zone
 from .dedup import assign_duplicates
 from .discovery import make_discovery, normalize_url
 from .extract import Extractor
 from .http import AntiBotDetected, FetchError, Fetcher, HostLimiter, RobotsCache, RobotsDisallowed
-from .labeling import WeakLabeler, mention_context
-from .relevance import RelevanceMatcher
-from .storage import JsonlAppender, VisitedState, read_jsonl, write_jsonl_atomic
 from .locking import exclusive
-from .database import Database, database_path
+from .storage import JsonlAppender, VisitedState, iter_jsonl, write_jsonl_atomic
 
 log = logging.getLogger("utmn.pipeline")
 
@@ -51,12 +51,16 @@ class Shared:
                                   delay=float(h.get("default_delay", 1.5)))
 
 
-def make_fetcher(cfg: Config, shared: Shared, scfg: dict, js: bool):
-    delay = scfg.get("min_delay")
+def make_fetcher(cfg: Config, shared: Shared, js: bool):
     if js:
-        from .render import JsFetcher
-        return JsFetcher(cfg.http, cfg.playwright, shared.limiter, shared.robots, cfg.antibot, delay)
-    return Fetcher(cfg.http, shared.limiter, shared.robots, cfg.antibot, delay)
+        try:
+            from .render import JsFetcher
+        except ModuleNotFoundError as e:
+            if e.name != "playwright":
+                raise
+            raise RuntimeError("Для JS-режима установите playwright и Chromium по инструкции в README") from e
+        return JsFetcher(cfg.http, cfg.playwright, shared.limiter, shared.robots, cfg.antibot)
+    return Fetcher(cfg.http, shared.limiter, shared.robots, cfg.antibot)
 
 
 # ====================================================================== crawl
@@ -103,7 +107,7 @@ class SourceRunner:
     def _run(self) -> None:
         cfg, scfg = self.cfg, self.scfg
         try:
-            DiscoverySettings.model_validate(scfg.get("discovery", {})).validate_entries(scfg.get("render", "static"))
+            DiscoverySettings.model_validate(scfg.get("discovery", {})).validate_entries()
         except ValueError as e:
             self.info.update(status="invalid_config", error=str(e))
             self.log.error("%s", e)
@@ -132,15 +136,14 @@ class SourceRunner:
             return
 
         js = scfg.get("render") == "js"
-        fetcher = make_fetcher(cfg, self.shared, scfg, js)
-        # карты сайта / RSS всегда статикой; ленты и статьи — по render
-        static = fetcher if not js else make_fetcher(cfg, self.shared, scfg, False)
+        fetcher = make_fetcher(cfg, self.shared, js)
+        # Карты сайта и RSS загружаются обычным HTTP.
         method = scfg.get("discovery", {}).get("method")
-        disc_fetcher = static if method in ("sitemap", "rss") else fetcher
+        disc_fetcher = make_fetcher(cfg, self.shared, False) if js and method in ("sitemap", "rss") else fetcher
         try:
             self._crawl(fetcher, disc_fetcher)
         finally:
-            for f in {id(fetcher): fetcher, id(static): static}.values():
+            for f in {id(fetcher): fetcher, id(disc_fetcher): disc_fetcher}.values():
                 for k, v in f.stats.items():
                     self.stats[f"http_{k}"] += round(v, 2) if isinstance(v, float) else v
                 f.close()
@@ -287,27 +290,22 @@ def crawl(cfg: Config, sources: list[str], period: Period, limit: int | None = N
         futs = {ex.submit(SourceRunner(s, cfg, shared, period, matcher, limit, refresh).run): s for s in sources}
         for f in as_completed(futs):
             results.append(f.result())
-    run_dir = cfg.path("reports_dir") / "runs"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-    (run_dir / f"crawl_{stamp}.json").write_text(json.dumps(results, ensure_ascii=False, indent=2),
-                                                 encoding="utf-8")
     return results
 
 
 # ====================================================================== build
 @exclusive
-def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple[list[dict], dict]:
+def build_dataset(cfg: Config, period: Period) -> tuple[list[dict], dict]:
     matcher = RelevanceMatcher(cfg.keywords)
     labeler = WeakLabeler(cfg.taxonomy)
     raw_dir = cfg.path("raw_dir")
-    database = Database(database_path(cfg), cfg)
+    database = Database(cfg.database_path, cfg.sources, cfg.keywords)
     # Retain imported articles even when data/raw is absent (e.g. a Git clone).
-    baseline = {r['url']: r for r in read_jsonl(cfg.path('jsonl'))}
-    baseline.update({r['url']: r for r in database.all_records()})
+    baseline = {r['url']: r for r in iter_jsonl(cfg.path('jsonl'))}
+    baseline.update((r['url'], r) for r in database.iter_records())
     by_url: dict[str, dict] = dict(baseline)
     for p in sorted(raw_dir.glob("*.jsonl")):
-        for r in read_jsonl(p):
+        for r in iter_jsonl(p):
             old = baseline.get(r['url'], {})
             for key in ('sentiment', 'topic', 'topic_primary'):
                 if old.get(key) is not None:
@@ -350,37 +348,8 @@ def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple
     info['database_synced'] = database.upsert(final)
     n = write_jsonl_atomic(cfg.path("jsonl"), final)
     info["written"] = n
-    do_txt = cfg.settings.get("output", {}).get("txt_export", True) if txt is None else txt
-    if do_txt:
-        info["txt_files"] = export_txt(final, cfg.path("txt_dir"))
     log.info("Датасет: %d статей → %s", n, cfg.path("jsonl"))
     return final, dict(info)
-
-
-def export_txt(records: list[dict], txt_dir: Path) -> int:
-    txt_dir.mkdir(parents=True, exist_ok=True)
-    for old in txt_dir.rglob("*.txt"):  # каталог целиком генерируется парсером
-        old.unlink()
-    for r in records:
-        d = txt_dir / r["source"]
-        d.mkdir(parents=True, exist_ok=True)
-        day = (r.get("published_at") or "0000-00-00")[:10]
-        body = "\n".join([
-            f"Заголовок: {r.get('title') or ''}",
-            f"Источник: {r.get('source_name')} ({r.get('source')})",
-            f"URL: {r.get('url')}",
-            f"Дата публикации: {r.get('published_at') or ''}",
-            f"Автор: {r.get('author') or ''}",
-            f"Темы-кандидаты: {', '.join(r.get('topic_candidates') or [])}",
-            f"Группа дублей: {r.get('dup_group')} (размер {r.get('dup_group_size')})",
-            "",
-            f"ЛИД: {r.get('lead') or ''}",
-            "",
-            r.get("text") or "",
-            "",
-        ])
-        (d / f"{day}_{r['id']}.txt").write_text(body, encoding="utf-8")
-    return len(records)
 
 
 def load_last_runs(cfg: Config) -> dict[str, dict]:

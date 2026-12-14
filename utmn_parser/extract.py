@@ -1,24 +1,21 @@
 """Извлечение статьи из HTML.
 
-Порядок для каждого поля: CSS-селектор из sources.yaml → JSON-LD (NewsArticle) → meta-теги → эвристика.
-Текст собирается по абзацам; лид = первый содержательный абзац текста.
+Основной текст извлекается через Trafilatura.
+Лид выбирается из первых содержательных абзацев.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
 import re
-from copy import copy
 from dataclasses import dataclass, field
 from typing import Any
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, Tag
 from trafilatura import extract as extract_main_text
 
 from .dates import date_from_url, parse_date
 
-BLOCK_TAGS = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "div", "section",
-              "article", "figure", "figcaption", "ul", "ol", "table", "tr", "pre"]
 JUNK_TAGS = ["script", "style", "noscript", "iframe", "svg", "button", "form", "template", "video",
              "audio", "picture", "img", "figcaption", "aside", "nav"]
 ARTICLE_TYPES = {"NewsArticle", "Article", "ReportageNewsArticle", "BlogPosting", "AnalysisNewsArticle",
@@ -90,7 +87,7 @@ def ld_author(a: Any) -> str | None:
             names.append(x)
         elif isinstance(x, dict) and x.get("name"):
             names.append(str(x["name"]))
-    names = [clean_ws(n) for n in names if clean_ws(n)]
+    names = [name for name in map(clean_ws, names) if name]
     return ", ".join(dict.fromkeys(names)) or None
 
 
@@ -115,21 +112,9 @@ def _meta(soup: BeautifulSoup, *names: str) -> str | None:
     return None
 
 
-def block_paragraphs(el: Tag) -> list[str]:
-    """Текст элемента, разбитый на абзацы по блочным тегам и <br>."""
-    for br in el.find_all("br"):
-        br.replace_with(NavigableString("\n"))
-    for b in el.find_all(BLOCK_TAGS):
-        b.insert_before(NavigableString("\n"))
-        b.insert_after(NavigableString("\n"))
-    txt = el.get_text("")
-    return [p for p in (clean_ws(x) for x in txt.split("\n")) if p]
-
-
 # ---------------------------------------------------------------- main
 class Extractor:
     def __init__(self, source_cfg: dict, global_extract_cfg: dict):
-        self.scfg = source_cfg
         self.x = source_cfg.get("extract", {}) or {}
         self.tz = source_cfg.get("timezone", "Asia/Yekaterinburg")
         self.source_name = source_cfg.get("name", "")
@@ -186,7 +171,7 @@ class Extractor:
         # --- текст
         for tag in soup(JUNK_TAGS):
             tag.decompose()
-        paragraphs, method, raw_joined = self._body(soup, ld, url, out.title, out.subtitle)
+        paragraphs, method, raw_joined = self._body(soup, url, out.title, out.subtitle)
         out.is_ad = "erid=" in url.lower() or any(r.search(raw_joined) for r in self.ad_markers)
         out.paragraphs, out.body_method = paragraphs, method
         out.text = "\n\n".join(paragraphs)
@@ -237,33 +222,14 @@ class Extractor:
             return dt.datetime.combine(ud, dt.time(), ref.tzinfo if ref else None), "url"
         return None, None
 
-    def _body(self, soup, ld, url, title, subtitle) -> tuple[list[str], str | None, str]:
-        strategy = self.x.get("body_strategy", ["selector", "jsonld", "trafilatura"])
-        for st in strategy:
-            paragraphs = []
-            if st == "selector" and self.x.get("body_selector"):
-                el = _select_one(soup, self.x["body_selector"])
-                if el is not None:
-                    # Изменения DOM не должны влиять на следующий способ извлечения.
-                    el = copy(el)
-                    for sel in _as_list(self.x.get("remove_selectors")):
-                        for r in el.select(sel):
-                            r.decompose()
-                    paragraphs = block_paragraphs(el)
-            elif st == "jsonld":
-                body = ld.get("articleBody")
-                if isinstance(body, str):
-                    body = BeautifulSoup(body, "lxml").get_text("\n") if "<" in body else body
-                    paragraphs = [clean_ws(p) for p in body.splitlines()]
-            elif st in ("trafilatura", "heuristic"):
-                st = "trafilatura"
-                body = extract_main_text(str(soup), url=url, include_comments=False,
-                                         include_tables=False, favor_precision=True)
-                paragraphs = [clean_ws(p) for p in (body or "").splitlines()]
-            cleaned = self._clean_paragraphs(paragraphs, title, subtitle)
-            if len("\n\n".join(cleaned)) >= self.min_text_len:
-                return cleaned, st, "\n".join(p for p in paragraphs if p)
-        return [], None, ""
+    def _body(self, soup, url, title, subtitle) -> tuple[list[str], str | None, str]:
+        body = extract_main_text(str(soup), url=url, include_comments=False,
+                                 include_tables=False, favor_precision=True)
+        paragraphs = [clean_ws(p) for p in (body or "").splitlines()]
+        cleaned = self._clean_paragraphs(paragraphs, title, subtitle)
+        if len("\n\n".join(cleaned)) < self.min_text_len:
+            return [], None, ""
+        return cleaned, "trafilatura", "\n".join(p for p in paragraphs if p)
 
     def _clean_paragraphs(self, paragraphs: list[str], title: str | None, subtitle: str | None) -> list[str]:
         out: list[str] = []

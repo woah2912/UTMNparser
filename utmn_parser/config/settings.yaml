@@ -107,8 +107,6 @@ dedup:
 
 output:
   jsonl: data/articles.jsonl
-  txt_export: true
-  txt_dir: data/txt
   raw_dir: data/raw
   state_dir: data/state
   reports_dir: reports
@@ -119,7 +117,7 @@ report:
   min_sentiment_share: 0.10  # минимальная доля класса среди размеченных публикаций
 
 database:
-  path: data/monitoring.sqlite3
+  path: data/database/monitoring.sqlite3
 
 monitor:
   interval_minutes: 30

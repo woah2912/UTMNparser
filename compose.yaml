@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.parser
+      args:
+        INSTALL_BROWSER: "${UTMN_INSTALL_BROWSER:-0}"
     restart: unless-stopped
     init: true
     stop_grace_period: 2m
@@ -11,27 +13,10 @@ services:
       - ./data:/app/data
       - ./reports:/app/reports
       - ./logs:/app/logs
-      - ./config:/app/config:ro
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-  backend:
-    image: utmn-media-backend:local
-    build: ./backend
-    restart: unless-stopped
-    init: true
-    ports:
-      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
-    volumes:
-      - ./data:/data
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
+      - ./utmn_parser/config/settings.yaml:/app/utmn_parser/config/settings.yaml:ro
+      - ./utmn_parser/config/sources.yaml:/app/utmn_parser/config/sources.yaml:ro
+      - ./utmn_parser/config/keywords.yaml:/app/utmn_parser/config/keywords.yaml:ro
+      - ./utmn_parser/config/taxonomy.yaml:/app/utmn_parser/config/taxonomy.yaml:ro
     logging:
       driver: json-file
       options:

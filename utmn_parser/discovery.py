@@ -13,7 +13,6 @@ import datetime as dt
 import html as htmllib
 import logging
 import re
-import random
 from collections import Counter
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -33,8 +32,6 @@ log = logging.getLogger("utmn.discovery")
 class Candidate:
     url: str
     date_hint: dt.date | None = None
-    title_hint: str | None = None
-    via: str = ""
 
 
 def fill(template: str, **kw: Any) -> str:
@@ -96,7 +93,7 @@ class Discovery:
             return False
         return True
 
-    def links(self, page, url_re: re.Pattern | None = None) -> list[tuple[str, str]]:
+    def links(self, page, url_re: re.Pattern | None = None) -> list[str]:
         soup = BeautifulSoup(page.content, "lxml")
         out, seen = [], set()
         for a in soup.find_all("a", href=True):
@@ -104,7 +101,7 @@ class Discovery:
             if nu in seen or not self.accept(nu, url_re):
                 continue
             seen.add(nu)
-            out.append((nu, a.get("title") or a.get_text(" ", strip=True)))
+            out.append(nu)
         return out
 
 
@@ -151,14 +148,14 @@ class ListingDiscovery(Discovery):
                 break
             new = 0
             dated = []
-            for u, d, t in items:
+            for u, d in items:
                 if d:
                     dated.append(d)
                 if u in seen:
                     continue
                 seen.add(u)
                 new += 1
-                yield Candidate(u, d, t, via=url)
+                yield Candidate(u, d)
             if dated and c.get("rolling_year_inference", False):
                 # для лент, где у старых дат не пишут год: «тянем» опорную дату вниз по ленте
                 # (не включать для сайтов с HTML-кэшем — устаревшие страницы ломают порядок дат)
@@ -175,11 +172,11 @@ class ListingDiscovery(Discovery):
                     self.log.info("лента ушла за начало периода (%s) — стоп на %s", self.period.start, url)
                     break
 
-    def _items(self, page, ref: dt.datetime, c: dict | None = None) -> list[tuple[str, dt.date | None, str | None]]:
+    def _items(self, page, ref: dt.datetime, c: dict | None = None) -> list[tuple[str, dt.date | None]]:
         c = c or self.cfg
         url_date_re = c.get("url_date_regex")
         if not c.get("item_selector"):
-            return [(u, date_from_url(u, url_date_re), t) for u, t in self.links(page)]
+            return [(u, date_from_url(u, url_date_re)) for u in self.links(page)]
         soup = BeautifulSoup(page.content, "lxml")
         out = []
         for it in soup.select(c["item_selector"]):
@@ -197,7 +194,7 @@ class ListingDiscovery(Discovery):
                     pd = parse_date(de.get("datetime") or de.get_text(" ", strip=True), self.tz, ref)
                     d = pd.date() if pd else None
             d = d or date_from_url(u, url_date_re)
-            out.append((u, d, a.get("title") or a.get_text(" ", strip=True)[:300]))
+            out.append((u, d))
         return out
 
 
@@ -216,12 +213,12 @@ class DateArchiveDiscovery(Discovery):
                 page = self.fetch(url)
                 if page is None:
                     break
-                new = [(u, t) for u, t in self.links(page, day_re) if u not in seen]
+                new = [u for u in self.links(page, day_re) if u not in seen]
                 if not new:
                     break
-                for u, t in new:
+                for u in new:
                     seen.add(u)
-                    yield Candidate(u, day, t, via=url)
+                    yield Candidate(u, day)
 
 
 _URL_BLOCK = re.compile(r"<url>(.*?)</url>", re.S | re.I)
@@ -299,7 +296,7 @@ class SitemapDiscovery(Discovery):
                 if v:
                     hint = v.date() if isinstance(v, dt.datetime) else v
                     break
-            yield Candidate(nu, hint, _tag(block, "news:title"), via=url)
+            yield Candidate(nu, hint)
 
 
 class PagesDiscovery(Discovery):
@@ -310,11 +307,11 @@ class PagesDiscovery(Discovery):
             page = self.fetch(url)
             if page is None:
                 continue
-            for u, t in self.links(page):
+            for u in self.links(page):
                 if u in seen:
                     continue
                 seen.add(u)
-                yield Candidate(u, date_from_url(u, url_date_re), t, via=url)
+                yield Candidate(u, date_from_url(u, url_date_re))
 
 
 class RSSDiscovery(Discovery):
@@ -339,7 +336,7 @@ class RSSDiscovery(Discovery):
                         d = parsedate_to_datetime(pub).astimezone(zone(self.tz)).date()
                     except (TypeError, ValueError):
                         d = None
-                yield Candidate(nu, d, _tag(block, "title"), via=url)
+                yield Candidate(nu, d)
 
 
 class MultiDiscovery(Discovery):
@@ -356,118 +353,22 @@ class MultiDiscovery(Discovery):
                 for k, v in d.stats.items():
                     self.stats[f"{part['method']}{i}_{k}"] += v
 
-class ScrollDiscovery(Discovery):
-    """Обход страниц с бесконечной прокруткой (infinite scroll) через Playwright."""
-    
-    def candidates(self) -> Iterator[Candidate]:
-        # Этот метод будет использовать fetcher, который передан в Discovery.
-        # Для работы ему нужен JsFetcher (Playwright).
-        from .render import JsFetcher
-        
-        if not isinstance(self.fetcher, JsFetcher):
-            self.log.warning("ScrollDiscovery требует JsFetcher. Проверьте render: js в конфиге.")
-            return
-            
-        url = self.cfg.get("first_page_url")
-        if not url:
-            return
-            
-        # Открываем страницу в браузере
-        page = self.fetcher.get(url)
-        
-        # Нам нужен доступ к внутренней странице Playwright, чтобы скроллить
-        # (JsFetcher должен предоставлять доступ к self._page)
-        pw_page = self.fetcher._page
-        
-        seen_urls = set()
-        scroll_attempts = 0
-        max_scrolls = self.cfg.get("max_scrolls", 50)
-        
-        # Получаем начальное количество статей на странице
-        # (используем селектор, который вы нашли для ленты, например, article.ItemOfListStandard)
-        item_selector = self.cfg.get("item_selector", "article.ItemOfListStandard")
-        
-        while scroll_attempts < max_scrolls:
-            # Собираем ссылки, которые уже есть на странице
-            soup = BeautifulSoup(pw_page.content(), "lxml")
-            
-            new_found = 0
-            for a in soup.find_all("a", href=True):
-                link = urljoin(url, a["href"])
-                if self.accept(link) and link not in seen_urls:
-                    seen_urls.add(link)
-                    new_found += 1
-                    yield Candidate(link, None, a.get_text(strip=True), via="scroll")
-            
-            # Запоминаем текущее количество элементов (статей) на странице
-            try:
-                current_count = pw_page.locator(item_selector).count()
-            except Exception:
-                current_count = 0
-
-            # Имитируем человеческий скролл: несколько небольших движений с паузами
-            # --- ПЛАВНЫЙ ЧЕЛОВЕЧЕСКИЙ СКРОЛЛ ---
-            self.log.info("Скролл %d: начинаем плавную прокрутку...", scroll_attempts + 1)
-            
-            # Получаем текущую высоту страницы и позицию
-            last_height = pw_page.evaluate("document.body.scrollHeight")
-            current_pos = pw_page.evaluate("window.pageYOffset")
-            
-            # Скроллим частями по 100-200 пикселей с рандомными паузами
-            while current_pos < last_height - 500:
-                # Делаем шаг вниз
-                step = random.randint(100, 200)
-                pw_page.evaluate(f"window.scrollBy(0, {step})")
-                current_pos += step
-                
-                # Рандомная пауза (имитация чтения или залипания на картинке)
-                pause = random.uniform(0.1, 0.4)
-                pw_page.wait_for_timeout(int(pause * 1000))
-                
-                # Иногда делаем длинную паузу (как будто человек отвлекся)
-                if random.random() < 0.1: 
-                    pw_page.wait_for_timeout(random.randint(1000, 2500))
-            
-            # Докручиваем до самого низа
-            pw_page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            
-            # Ждем подгрузки (до 7 секунд), проверяя, увеличилось ли количество статей
-            try:
-                pw_page.wait_for_function(
-                    f"document.querySelectorAll('{item_selector}').length > {current_count}",
-                    timeout=7000
-                )
-                self.log.info("Скролл %d: новые статьи подгрузились", scroll_attempts + 1)
-            except Exception:
-                self.log.info("Скролл %d: новые статьи не появились", scroll_attempts + 1)
-                self.stats["empty_scrolls"] = self.stats.get("empty_scrolls", 0) + 1
-                if self.stats["empty_scrolls"] >= 2:
-                    self.log.info("Два скролла подряд без новых статей — останавливаемся.")
-                    break
-            else:
-                self.stats["empty_scrolls"] = 0
 
 class RgApiDiscovery(Discovery):
     """Обход rg.ru через внутренний API (обходит защиту от ботов)."""
     
     def candidates(self) -> Iterator[Candidate]:
         from .rg_api import RgApiFetcher
-        
-        # Инициализируем наш API-клиент
+
         api = RgApiFetcher()
-        
-        # Получаем статьи через API (он сам листает страницы)
-        articles = api.get_all_articles(max_pages=self.cfg.get("max_pages", 150))
-        
-        for art in articles:
-            # Преобразуем Unix timestamp в дату (если нужно)
-            # Но лучше оставить как есть, парсер сам разберется при извлечении текста
-            yield Candidate(
-                url=art["url"],
-                date_hint=None, # Дату возьмем со страницы статьи
-                title_hint=art["title"],
-                via="rg_api"
-            )
+        try:
+            articles = api.get_all_articles(max_pages=self.cfg.get("max_pages", 150))
+        finally:
+            api.session.close()
+
+        for article in articles:
+            yield Candidate(article["url"])
+
 
 METHODS = {
     "listing": ListingDiscovery,
@@ -476,7 +377,6 @@ METHODS = {
     "pages": PagesDiscovery,
     "rss": RSSDiscovery,
     "multi": MultiDiscovery,
-    "scroll": ScrollDiscovery,
     "rg_api": RgApiDiscovery,
 }
 

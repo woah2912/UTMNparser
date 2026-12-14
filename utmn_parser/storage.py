@@ -6,25 +6,23 @@ import logging
 import os
 import threading
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 log = logging.getLogger("utmn.storage")
 
 
-def read_jsonl(path: Path) -> list[dict]:
-    out = []
+def iter_jsonl(path: Path) -> Iterator[dict]:
     if not path.exists():
-        return out
-    with open(path, encoding="utf-8") as f:
+        return
+    with path.open(encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.strip()
             if not line:
                 continue
             try:
-                out.append(json.loads(line))
+                yield json.loads(line)
             except json.JSONDecodeError as e:
                 log.warning("%s:%d — битая строка JSONL пропущена (%s)", path, n, e)
-    return out
 
 
 def write_jsonl_atomic(path: Path, records: Iterable[dict]) -> int:
@@ -63,7 +61,7 @@ class VisitedState:
     def __init__(self, path: Path):
         self._app = JsonlAppender(path)
         self.data: dict[str, dict[str, Any]] = {}
-        for e in read_jsonl(path):
+        for e in iter_jsonl(path):
             if "url" in e:
                 self.data[e["url"]] = e
 

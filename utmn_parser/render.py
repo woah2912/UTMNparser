@@ -12,8 +12,8 @@ from .http import RETRY_STATUSES, FetchError, Fetcher, HostLimiter, Page, Robots
 
 class JsFetcher:
     def __init__(self, http_cfg: dict, pw_cfg: dict, limiter: HostLimiter, robots: RobotsCache | None,
-                 antibot_cfg: dict | None = None, source_delay: float | None = None):
-        self._static = Fetcher(http_cfg, limiter, robots, antibot_cfg, source_delay)
+                 antibot_cfg: dict | None = None):
+        self._static = Fetcher(http_cfg, limiter, robots, antibot_cfg)
         self.stats = self._static.stats
         self.cfg = pw_cfg
         self._resources = ExitStack()

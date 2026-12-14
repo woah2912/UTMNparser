@@ -9,10 +9,10 @@ from typing import Any, Iterator
 import yaml
 from yaml.constructor import ConstructorError
 
-from .config_schema import Keywords, Settings, Sources, Taxonomy, validate_config
+from .schema import DEFAULT_DATABASE_PATH, Keywords, Settings, Sources, Taxonomy, validate_config
 
-ROOT = Path(__file__).resolve().parent.parent
-CONFIG_DIR = ROOT / "config"
+CONFIG_DIR = Path(__file__).resolve().parent
+ROOT = CONFIG_DIR.parent.parent
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -147,6 +147,17 @@ class Config:
         p = Path(self.settings.get("output", {})[key])
         return p if p.is_absolute() else ROOT / p
 
+    @property
+    def database_path(self) -> Path:
+        path = Path(self.settings.get("database", {}).get("path", DEFAULT_DATABASE_PATH))
+        resolved = path if path.is_absolute() else ROOT / path
+        # Existing checkouts can still use their database until it is moved.
+        if resolved == ROOT / DEFAULT_DATABASE_PATH and not resolved.exists():
+            previous = ROOT / "data" / "monitoring.sqlite3"
+            if previous.is_file():
+                return previous
+        return resolved
+
     # ---- period ---------------------------------------------------------
     def period(self, extended: bool = False, date_from: str | None = None,
                date_to: str | None = None) -> Period:
@@ -165,8 +176,7 @@ class Config:
         return Period(start, end)
 
     # ---- sources --------------------------------------------------------
-    def select_sources(self, names: list[str] | None = None, stage: str | None = None,
-                       include_disabled: bool = False) -> list[str]:
+    def select_sources(self, names: list[str] | None = None, stage: str | None = None) -> list[str]:
         if names:
             unknown = [n for n in names if n not in self.sources]
             if unknown:
@@ -181,7 +191,7 @@ class Config:
                 continue
             if stage == "federal" and int(s.get("priority", 1)) != 2:
                 continue
-            if not include_disabled and not s.get("enabled", False):
+            if not s.get("enabled", False):
                 continue
             out.append(sid)
         return out

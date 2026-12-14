@@ -44,12 +44,6 @@ class RgApiFetcher:
             response = self.session.get(url, timeout=15)
             response.raise_for_status()
             
-            # --- ОТЛАДКА: Сохраняем сырой ответ в файл ---
-            with open("rg_api_response.json", "w", encoding="utf-8") as f:
-                f.write(response.text)
-            log.info("Сырой ответ API сохранен в rg_api_response.json")
-            # ---------------------------------------------
-            
             return response.json()
         except Exception as e:
             log.error("Ошибка запроса к API rg.ru: %s", e)
@@ -84,11 +78,7 @@ class RgApiFetcher:
                 url_path = source.get("url")
                 if url_path:
                     full_url = f"https://rg.ru{url_path}"
-                    all_articles.append({
-                        "url": full_url,
-                        "title": source.get("title") or source.get("link_title"),
-                        "publish_at": source.get("publish_at")
-                    })
+                    all_articles.append({"url": full_url})
             
             # Берем offset из последней статьи (поле sort)
             if hits:

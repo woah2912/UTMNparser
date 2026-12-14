@@ -8,8 +8,7 @@
 #   difficulty — низкая | средняя | высокая
 #   status_note — почему источник выключен / что проверить
 #   discovery  — способ обхода архива за период
-#   extract    — селекторы извлечения. Если селектор не сработал, используются
-#                JSON-LD (NewsArticle) → meta-теги → эвристика по самому большому текстовому блоку.
+#   extract    — настройки метаданных и очистки. Основной текст извлекает Trafilatura.
 #
 # Регулярные выражения — в одинарных кавычках (обратный слэш не экранируется).
 # Плейсхолдеры в шаблонах URL: {yyyy} {mm} {dd} {m} {d} {page}
@@ -56,8 +55,6 @@ sources:
       date_selector: ".post .post__date"
       author_selector: ".post .post__author"
       subtitle_selector: ".post__anons"
-      body_selector: ".post__text"
-      body_strategy: [selector, trafilatura, jsonld]
       generic_authors: ["Вслух.ру", "Вслух.ru", "Вслух"]
 
   tumentoday:
@@ -83,8 +80,6 @@ sources:
       subtitle_selector: ".news-title p.announce"
       date_selector: ".news-title .info"
       author_selector: ".news-title .info a[href*='/author/']"
-      body_selector: ".news-detail .news-text"
-      body_strategy: [selector, trafilatura, jsonld]
       strip_query: true
       generic_authors: ["Тюменская область сегодня"]
 
@@ -109,10 +104,8 @@ sources:
     extract:
       date_selector: "article div[class*='text-[#999999]']"
       subtitle_selector: "article p.lead"
-      body_selector: "article div[class*='mt-[28px]']"
       author_selector: "article figcaption div[class*='text-[#232323]']"
       url_date_regex: '/novosti/(\d{4})/(\d{2})/(\d{2})/'
-      body_strategy: [selector, trafilatura, jsonld]
       generic_authors: ["TYUMEN.ONE", "Тюмень 1"]
 
   "72ru":
@@ -138,7 +131,6 @@ sources:
       # Ускорение (опционально): исключить рубрики, где ТюмГУ почти не встречается
       # exclude_url_regex: '/text/(world|auto|horoscope)/'
     extract:
-      body_strategy: [jsonld, trafilatura]
       url_date_regex: '/text/[a-z_]+/(\d{4})/(\d{2})/(\d{2})/'
 
   kp_tumen:
@@ -160,7 +152,6 @@ sources:
       date_hint_from: [news, lastmod]
       canonical_host: "www.tumen.kp.ru"
     extract:
-      body_strategy: [trafilatura, jsonld]
       author_strip_regex: '\s*\|.*$'
       canonical_host: "www.tumen.kp.ru"
       boilerplate: ["Комсомольская правда.{0,30}белом списке"]
@@ -183,8 +174,6 @@ sources:
       title_selector: "h1.title"
       date_selector: ".content__date"
       subtitle_selector: ".news-preview-text"
-      body_selector: ".news-text"
-      body_strategy: [selector, trafilatura]
 
   tl:
     name: "Тюменская линия"
@@ -218,8 +207,6 @@ sources:
       title_selector: "h1.article-title, h1.content-title, h1"
       date_selector: "div.full_news_date, div.category_news_content span, time, span.date"
       subtitle_selector: "div.lead, p.lead, .announce"
-      body_selector: "div.article-text, div.content, article"
-      body_strategy: [selector, trafilatura, jsonld]
 
   region_tyumen:
     name: "Регион Тюмень"
@@ -240,8 +227,6 @@ sources:
     extract:
       title_selector: ".view_news_titel, h1"
       date_selector: ".view_news_time, time"
-      body_selector: ".view_news_text_list, [itemprop='articleBody']"
-      body_strategy: [selector, trafilatura, jsonld]
 
   nashgorod:
     name: "Наш город"
@@ -258,8 +243,6 @@ sources:
       method: pages
       pages: ["https://nashgorod.ru/"]
       article_url_regex: '^https://nashgorod\.ru/.+'
-    extract:
-      body_strategy: [jsonld, trafilatura]
 
   # ───────────────────────── Приоритет 2 — федеральные ─────────────────────────
   # Подключаются отдельным этапом (см. README, «Оценка трудозатрат»).
@@ -296,14 +279,6 @@ sources:
       title_selector: "div.article__title"
       subtitle_selector: "h1"
       subtitle_from_meta: false
-      body_selector: "div.article__body"
-      remove_selectors:
-        - "div.article__summary"                       # «Краткий пересказ от РИА ИИ» — сгенерирован, не текст редакции
-        - "div.article__block[data-type=article]"      # врезки «читайте также»
-        - "div.article__block[data-type=banner]"
-        - "div.article__block[data-type=media]"
-        - "div.article__block[data-type=photolenta]"
-      body_strategy: [selector, trafilatura, jsonld]
       paragraph_strip_regex: '^[А-ЯЁ][А-ЯЁ\- ]{1,40}, \d{1,2} [а-я]{3,4}\.? — РИА Новости\.?\s*'
 
   tass:
@@ -321,8 +296,6 @@ sources:
       method: sitemap
       sitemaps: ["https://tass.ru/sitemap.xml"]
       article_url_regex: '^https://tass\.ru/[a-z-]+/\d+$'
-    extract:
-      body_strategy: [jsonld, trafilatura]
 
   ura:
     name: "Ура.Ру"
@@ -339,8 +312,6 @@ sources:
       method: sitemap
       sitemaps: ["https://ura.news/sitemap_google_news.xml"]
       article_url_regex: '^https://ura\.news/news/\d+$'
-    extract:
-      body_strategy: [jsonld, trafilatura]
 
   rg:
     name: "Российская газета"
@@ -360,5 +331,3 @@ sources:
       title_selector: "h1.article__title, h1"
       date_selector: "a.ContentMetaDefault_date__wS0te, a[href*='/date/'], time"
       subtitle_selector: "div.article__lead, h2.subtitle"
-      body_selector: "div.article__text, div.text-block, article"
-      body_strategy: [selector, trafilatura, jsonld]

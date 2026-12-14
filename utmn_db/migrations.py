@@ -5,7 +5,7 @@ import hashlib
 import json
 import sqlite3
 
-from .schema import LEGACY_SENTIMENT_FIELDS
+from .records import LEGACY_SENTIMENT_FIELDS
 
 
 SCHEMA_VERSION = 4
@@ -39,7 +39,6 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS articles_source_date ON articles(source, published_ts DESC)",
     "CREATE INDEX IF NOT EXISTS articles_hash ON articles(text_hash)",
     """CREATE TABLE IF NOT EXISTS checkpoints(source TEXT PRIMARY KEY, day TEXT NOT NULL)""",
-    """CREATE TABLE IF NOT EXISTS worker_state(id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS runs(
            id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT,
            status TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}'

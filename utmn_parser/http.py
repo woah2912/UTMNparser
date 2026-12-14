@@ -192,7 +192,7 @@ class Fetcher:
     """Статическая загрузка (requests). Один экземпляр на поток/источник."""
 
     def __init__(self, http_cfg: dict, limiter: HostLimiter, robots: RobotsCache | None,
-                 antibot_cfg: dict | None = None, source_delay: float | None = None):
+                 antibot_cfg: dict | None = None):
         self.cfg = http_cfg
         self.limiter, self.robots = limiter, robots
         self.timeout = float(http_cfg.get("timeout", 30))
@@ -200,7 +200,6 @@ class Fetcher:
         self.backoff = float(http_cfg.get("backoff_base", 2.0))
         self.default_delay = float(http_cfg.get("default_delay", 1.5))
         self.jitter = float(http_cfg.get("jitter", 0.5))
-        self.source_delay = source_delay
         ab = antibot_cfg or {}
         self.antibot_sigs = [s.encode() for s in ab.get("signatures", [])]
         self.antibot_redirects = ab.get("redirect_markers", [])
@@ -214,7 +213,7 @@ class Fetcher:
 
     # ------------------------------------------------------------------
     def delay_for(self, url: str) -> float:
-        d = max(self.default_delay, self.source_delay or 0.0)
+        d = self.default_delay
         if self.robots:
             cd = self.robots.crawl_delay(url)
             if cd:

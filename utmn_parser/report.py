@@ -6,7 +6,11 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from utmn_db.records import validate_jsonl
+from utmn_nlp.topics import WeakLabeler
+
 from .config import Config, Period
+from .pipeline import build_dataset, load_last_runs
 
 STATUS_RU = {
     "ok": "OK",
@@ -47,8 +51,15 @@ def _table(headers: list[str], rows: list[list]) -> str:
     return "\n".join(out)
 
 
+def build_dataset_report(cfg: Config, period: Period) -> dict:
+    records, info = build_dataset(cfg, period)
+    topics = WeakLabeler(cfg.taxonomy).topic_names + ["прочее"]
+    validation = validate_jsonl(cfg.path("jsonl"), topics, (period.start, period.end))
+    return build_report(cfg, period, records, info, load_last_runs(cfg), validation)
+
+
 def build_report(cfg: Config, period: Period, records: list[dict], build_info: dict,
-                 last_runs: dict[str, dict], validation: dict, sources_scope: list[str] | None = None) -> dict:
+                 last_runs: dict[str, dict], validation: dict) -> dict:
     now = dt.datetime.now().astimezone()
     n = len(records)
     N = cfg.min_articles
@@ -102,7 +113,7 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
            "Счётчики — по последнему запуску сбора для источника; «Из кэша» — URL, уже обработанные "
            "в прошлых запусках (повторно не загружались).", ""]
     rows = []
-    scope = sources_scope or list(cfg.sources)
+    scope = cfg.sources
     for sid in scope:
         s = cfg.sources[sid]
         run = last_runs.get(sid)

@@ -13,8 +13,8 @@ from typing import Literal, TypeVar
 import requests
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .database import Database
-from .monitoring_schema import UTMN_ID, UTMN_NAME, article_revision
+from utmn_db.database import Database
+from utmn_db.migrations import UTMN_ID, UTMN_NAME, article_revision
 
 
 PROMPT_VERSION = "utmn-v2"

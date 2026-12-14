@@ -4,6 +4,6 @@
 data
 logs
 reports
-rg_api_response.json
 .env
 *.sqlite3*
+*.gguf
