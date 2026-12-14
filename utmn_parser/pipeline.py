@@ -31,8 +31,7 @@ RECORD_KEYS = [
     "id", "url", "source", "source_name", "source_priority", "title", "subtitle", "lead", "text",
     "text_len", "published_at", "published_at_origin", "author", "collected_at", "is_ad",
     "matched_keywords", "matched_fragments", "relevance_score", "mention_prominence", "mention_count",
-    "topic_candidates", "topic_candidates_scores", "sentiment_candidate", "sentiment_candidate_score",
-    "sentiment_candidate_hits", "sentiment", "topic", "topic_primary",
+    "topic_candidates", "topic_candidates_scores", "sentiment", "topic", "topic_primary",
     "text_hash", "dup_group", "dup_group_size", "is_dup_canonical", "similar_articles", "parser_version",
 ]
 
@@ -302,7 +301,7 @@ def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple
     matcher = RelevanceMatcher(cfg.keywords)
     labeler = WeakLabeler(cfg.taxonomy)
     raw_dir = cfg.path("raw_dir")
-    database = Database(database_path(cfg))
+    database = Database(database_path(cfg), cfg)
     # Retain imported articles even when data/raw is absent (e.g. a Git clone).
     baseline = {r['url']: r for r in read_jsonl(cfg.path('jsonl'))}
     baseline.update({r['url']: r for r in database.all_records()})
@@ -329,7 +328,6 @@ def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple
         ctx = mention_context(r.get("text", ""), rel.text_spans)
         title, lead = r.get("title") or "", r.get("lead") or ""
         tp = labeler.topics_for(title, lead, ctx, r.get("text", ""))
-        st = labeler.sentiment_for(title, lead, ctx)
         r.update({
             "matched_keywords": rel.labels,
             "matched_fragments": rel.matched,
@@ -338,9 +336,6 @@ def build_dataset(cfg: Config, period: Period, txt: bool | None = None) -> tuple
             "mention_count": rel.mentions,
             "topic_candidates": tp.candidates,
             "topic_candidates_scores": tp.scores,
-            "sentiment_candidate": st.label,
-            "sentiment_candidate_score": st.score,
-            "sentiment_candidate_hits": {"positive": st.pos_hits, "negative": st.neg_hits},
             "sentiment": r.get("sentiment"),
             "topic": r.get("topic"),
             "topic_primary": r.get("topic_primary"),
@@ -377,7 +372,6 @@ def export_txt(records: list[dict], txt_dir: Path) -> int:
             f"Дата публикации: {r.get('published_at') or ''}",
             f"Автор: {r.get('author') or ''}",
             f"Темы-кандидаты: {', '.join(r.get('topic_candidates') or [])}",
-            f"Тональность-кандидат: {r.get('sentiment_candidate')}",
             f"Группа дублей: {r.get('dup_group')} (размер {r.get('dup_group_size')})",
             "",
             f"ЛИД: {r.get('lead') or ''}",

@@ -7,7 +7,9 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from .config import ROOT
+from .config import ROOT, Config
+from .monitoring_schema import UTMN_ID, migrate, sync_sources
+from .relevance import RelevanceMatcher
 from .schema import Article
 
 
@@ -17,37 +19,31 @@ def database_path(cfg):
 
 
 class Database:
-    def __init__(self, path):
+    def __init__(self, path, config=None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        config = Config() if config is None else config
+        # A match for a subdivision or a person alone does not identify a mention of the university.
+        direct_groups = [group for group in config.keywords.get('groups', [])
+                         if group['id'] in {'abbr', 'full_name', 'gos_name'}]
+        self.mention_matcher = RelevanceMatcher(dict(config.keywords, groups=direct_groups))
         with self.connect() as db:
             db.execute('PRAGMA journal_mode=WAL')
-            db.executescript('''
-                CREATE TABLE IF NOT EXISTS articles (
-                    id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE,
-                    source TEXT NOT NULL, source_name TEXT NOT NULL,
-                    title TEXT NOT NULL, lead TEXT NOT NULL, text TEXT NOT NULL,
-                    published_at TEXT NOT NULL, published_ts REAL NOT NULL,
-                    collected_at TEXT NOT NULL, author TEXT, text_hash TEXT NOT NULL,
-                    sentiment TEXT, topic TEXT, topic_primary TEXT,
-                    payload TEXT NOT NULL, updated_at TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS articles_date ON articles(published_ts DESC, id);
-                CREATE INDEX IF NOT EXISTS articles_source_date ON articles(source, published_ts DESC);
-                CREATE INDEX IF NOT EXISTS articles_hash ON articles(text_hash);
-                CREATE TABLE IF NOT EXISTS checkpoints(source TEXT PRIMARY KEY, day TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS worker_state(id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS runs(
-                    id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT,
-                    status TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}'
-                );
-            ''')
+            db.execute('BEGIN IMMEDIATE')
+            migrated = migrate(db)
+            sync_sources(db, config.sources)
+            if migrated:
+                for article in db.execute('SELECT id, title, lead, text FROM articles'):
+                    self._replace_mentions(db, article)
+                if db.execute('PRAGMA foreign_key_check').fetchone():
+                    raise RuntimeError('После миграции SQLite нарушена ссылочная целостность')
 
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
         try:
+            db.execute('PRAGMA foreign_keys=ON')
             with db:
                 yield db
         finally:
@@ -64,12 +60,44 @@ class Database:
         with self.connect() as db:
             return [self.decode(row) for row in db.execute('SELECT * FROM articles')]
 
+    def _replace_mentions(self, db, article):
+        db.execute('DELETE FROM mentions WHERE article_id=? AND object_id=?', (article['id'], UTMN_ID))
+        title, lead, text = article['title'], article['lead'], article['text']
+        fields = [('title', title), ('text', text)]
+        if lead and lead != title and lead not in text:
+            fields.append(('lead', lead))
+        mentions = []
+        for field, value in fields:
+            spans = self.mention_matcher.match(None, None, value).text_spans
+            previous_end = 0
+            # Prefer the longer alias when both UTMN and utmn.ru match one position.
+            for start, end in sorted(spans, key=lambda span: (span[0], -span[1])):
+                if start < previous_end:
+                    continue
+                previous_end = end
+                left = value.rfind('\n', 0, start) + 1
+                right = value.find('\n', end)
+                if right == -1:
+                    right = len(value)
+                mentions.append((article['id'], UTMN_ID, field, start,
+                                 value[start:end], value[left:right].strip()))
+        db.executemany('''
+            INSERT INTO mentions(article_id, object_id, field, start_offset, matched_text, context)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', mentions)
+
     def upsert(self, records):
         # Validate the whole batch before opening a write transaction.
         records = [Article.model_validate(r).model_dump(mode='json') for r in records]
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            sources = {r['source']: r['source_name'] for r in records}
+            db.executemany('INSERT INTO sources(id, name) VALUES (?, ?) ON CONFLICT(id) DO NOTHING',
+                           sources.items())
             for r in records:
-                old = db.execute('SELECT sentiment, topic, topic_primary FROM articles WHERE id=?', (r['id'],)).fetchone()
+                old = db.execute('''
+                    SELECT title, lead, text, sentiment, topic, topic_primary FROM articles WHERE id=?
+                ''', (r['id'],)).fetchone()
                 if old:
                     for key in ('sentiment', 'topic', 'topic_primary'):
                         if old[key] is not None:
@@ -83,6 +111,8 @@ class Database:
                 updates = ','.join(f'{k}=excluded.{k}' for k in cols if k != 'id')
                 db.execute(f"INSERT INTO articles ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)}) "
                            f'ON CONFLICT(id) DO UPDATE SET {updates}', values)
+                if old is None or any(old[field] != r[field] for field in ('title', 'lead', 'text')):
+                    self._replace_mentions(db, r)
         return len(records)
 
     def import_jsonl(self, path):

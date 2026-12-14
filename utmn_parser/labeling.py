@@ -1,7 +1,4 @@
-"""Предварительная (weak) разметка: темы-кандидаты и тональность по словарям из taxonomy.yaml.
-
-Это подсказки для разметчика, а не таргеты: поля sentiment / topic / topic_primary остаются пустыми.
-"""
+"""Темы-кандидаты по словарям из taxonomy.yaml."""
 from __future__ import annotations
 
 import re
@@ -56,10 +53,10 @@ def mention_context(text: str, spans: list[tuple[int, int]], window: int = 1) ->
     return " ".join(bounds[k][2] for k in sorted(idx))
 
 
-def _count(rx: re.Pattern, s: str, cap: int = 3) -> int:
+def _count(rx: re.Pattern, s: str) -> int:
     if not s:
         return 0
-    return min(sum(1 for _ in rx.finditer(s)), cap)
+    return min(sum(1 for _ in rx.finditer(s)), 3)
 
 
 @dataclass
@@ -67,14 +64,6 @@ class TopicResult:
     candidates: list[str]
     scores: dict[str, float]
     hits: dict[str, list[str]]
-
-
-@dataclass
-class SentimentResult:
-    label: str
-    score: float
-    pos_hits: list[str]
-    neg_hits: list[str]
 
 
 class WeakLabeler:
@@ -90,12 +79,6 @@ class WeakLabeler:
             self.topics.append((t["id"], t["name"], compile_terms(t.get("keywords", []))))
         fb = taxonomy.get("fallback_topic", "other")
         self.fallback = self.names.get(fb, "прочее")
-        s = taxonomy.get("sentiment", {})
-        self.s_w = {"title": 2.0, "lead": 1.5, "context": 1.0, **(s.get("weights") or {})}
-        self.s_min = float(s.get("min_evidence", 1.5))
-        self.s_thr = float(s.get("threshold", 0.34))
-        self.pos = compile_terms(s.get("positive", []))
-        self.neg = compile_terms(s.get("negative", []))
 
     @property
     def topic_names(self) -> list[str]:
@@ -120,24 +103,3 @@ class WeakLabeler:
         top = ranked[0][1] if ranked else 0
         cands = [n for n, s in ranked if s >= self.min_score and s >= self.rel * top][: self.max_labels]
         return TopicResult(cands or [self.fallback], scores, hits)
-
-    def sentiment_for(self, title: str, lead: str, context: str) -> SentimentResult:
-        regions = [(title, self.s_w["title"]), (lead, self.s_w["lead"]), (context, self.s_w["context"])]
-
-        def total(terms):
-            sc, h = 0.0, []
-            for term, rx in terms:
-                part = sum(w * _count(rx, s, cap=2) for s, w in regions)
-                if part:
-                    sc += part
-                    h.append(term.removeprefix("re:"))
-            return sc, h
-
-        p, ph = total(self.pos)
-        n, nh = total(self.neg)
-        tot = p + n
-        if tot < self.s_min:
-            return SentimentResult("neutral", 0.0, ph, nh)
-        score = (p - n) / tot
-        label = "positive" if score >= self.s_thr else "negative" if score <= -self.s_thr else "neutral"
-        return SentimentResult(label, round(score, 3), ph, nh)

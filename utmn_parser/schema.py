@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator, model_validator
+
+
+LEGACY_SENTIMENT_FIELDS = ("sentiment_candidate", "sentiment_candidate_score", "sentiment_candidate_hits")
 
 
 class SimilarArticle(BaseModel):
@@ -41,9 +44,6 @@ class Article(BaseModel):
     mention_count: int
     topic_candidates: list[str] = Field(min_length=1)
     topic_candidates_scores: dict[str, float]
-    sentiment_candidate: Literal["positive", "neutral", "negative"]
-    sentiment_candidate_score: float
-    sentiment_candidate_hits: dict[str, list[str]]
     # таргеты — заполняются при разметке
     sentiment: Optional[Literal["positive", "neutral", "negative"]] = None
     topic: Optional[list[str]] = None
@@ -54,6 +54,13 @@ class Article(BaseModel):
     is_dup_canonical: bool
     similar_articles: list[SimilarArticle]
     parser_version: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_exports(cls, data):
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if key not in LEGACY_SENTIMENT_FIELDS}
+        return data
 
     @field_validator("published_at", "collected_at")
     @classmethod

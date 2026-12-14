@@ -84,15 +84,6 @@ class TestLabeling(unittest.TestCase):
         self.assertIn("приёмная кампания", r.candidates)
         self.assertEqual(self.lab.topics_for("Погода", "", "", "").candidates, ["прочее"])
 
-    def test_sentiment(self):
-        self.assertEqual(self.lab.sentiment_for("Студенты ТюмГУ победили и стали лауреатами премии", "", "").label,
-                         "positive")
-        self.assertEqual(self.lab.sentiment_for("Сотрудника ТюмГУ задержали по уголовному делу о взятке", "", "").label,
-                         "negative")
-        self.assertEqual(self.lab.sentiment_for("В ТюмГУ прошла лекция", "", "").label, "neutral")
-        # «судя по всему» не должно считаться «судом»
-        self.assertEqual(self.lab.sentiment_for("Судя по всему, в ТюмГУ прошла лекция", "", "").label, "neutral")
-
     def test_context(self):
         text = "Первое предложение. В ТюмГУ открыли центр. Третье. Четвёртое."
         i = text.index("ТюмГУ")

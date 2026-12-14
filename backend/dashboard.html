@@ -5,21 +5,53 @@
 <title>ТюмГУ · Медиамониторинг</title>
 <style>
 :root{color-scheme:light;--ink:#192f37;--muted:#62747b;--line:#dce4e6;--accent:#166b68}*{box-sizing:border-box}body{margin:0;background:#f5f7f7;color:var(--ink);font:16px/1.6 system-ui,sans-serif}header{background:#123d42;color:white;padding:30px max(24px,calc((100vw - 1120px)/2))}header p{margin:0;color:#b9d2d3;font-size:13px;letter-spacing:.08em}h1{font-size:29px;margin:4px 0}main{max-width:1168px;margin:auto;padding:28px 24px}a{color:var(--accent)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}.stat,article,.runs{background:white;border:1px solid var(--line);border-radius:12px;padding:20px}.stat strong{font-size:26px;display:block}.muted,small{color:var(--muted)}.filters{display:flex;gap:12px;margin:20px 0}input,select,button{font:inherit;border:1px solid #bccbcd;border-radius:8px;padding:10px 14px;background:white;color:var(--ink)}input{flex:1;min-width:100px}button{cursor:pointer}button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.4;cursor:default}article{margin:12px 0}article h2{font-size:20px;margin:6px 0}article p{margin:8px 0}.title{background:none;border:0;padding:0;text-align:left;color:var(--ink);font-size:20px;font-weight:650}.title:hover{color:var(--accent)}.meta{font-size:13px;color:var(--muted)}.tag{display:inline-block;background:#edf5f4;border-radius:5px;padding:2px 8px;font-size:12px;margin:4px 6px 0 0}.pager{display:flex;align-items:center;justify-content:space-between;margin:24px 0}.error{color:#a13332;background:#fff0ed;padding:12px;border-radius:8px}.runs{margin-top:30px}summary{cursor:pointer;font-weight:600}.run{border-top:1px solid var(--line);padding:10px 0;font-size:14px}dialog{border:1px solid var(--line);border-radius:14px;max-width:850px;width:calc(100% - 32px);max-height:85vh;padding:28px}dialog::backdrop{background:#112e3c80}#fulltext{white-space:pre-wrap}dialog h2{line-height:1.4}#close{float:right}footer{color:var(--muted);font-size:13px;margin:28px 0}@media(max-width:650px){.stats{grid-template-columns:1fr}.filters{flex-wrap:wrap}.filters input{flex-basis:100%}h1{font-size:24px}.stat strong{font-size:22px}}
+.filters{align-items:flex-end;flex-wrap:wrap}
+.filters label{display:grid;gap:4px;color:var(--muted);font-size:13px}
+.filters .search{flex:1 1 270px}.filters input,.filters select{font-size:15px;max-width:100%}
+.review-panel{margin:18px 0;padding:16px;background:#f5f9f8;border:1px solid var(--line);border-radius:8px}
+.review-panel p{margin:4px 0}.review-panel blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid #68a39e}
+.review-actions:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:12px}
+.review-actions label{display:grid;gap:3px;font-size:14px}.review-needed{color:#7a4918}
 </style>
 </head>
 <body>
 <header><p>ТЮМЕНСКИЙ ГОСУДАРСТВЕННЫЙ УНИВЕРСИТЕТ</p><h1>Медиамониторинг СМИ</h1><span>Публикации, источники и история сбора</span></header>
 <main>
 <section class="stats" aria-label="Сводка"><div class="stat"><span class="muted">Статей в базе</span><strong id="total">—</strong></div><div class="stat"><span class="muted">Источников с публикациями</span><strong id="sources-count">—</strong></div><div class="stat"><span class="muted">Автоматический сбор</span><strong id="scheduler">—</strong><small id="next"></small></div></section>
-<form class="filters" id="filters"><input id="q" aria-label="Поиск" placeholder="Поиск по заголовку и тексту"><select id="source" aria-label="Источник"><option value="">Все источники</option></select><button class="primary">Найти</button><button type="button" id="refresh">Обновить</button></form>
+<form class="filters" id="filters">
+  <label class="search">Поиск<input id="q" placeholder="По заголовку и тексту"></label>
+  <label>Источник<select id="source"><option value="">Все источники</option></select></label>
+  <label>Дата с<input id="date-from" type="date"></label>
+  <label>Дата по<input id="date-to" type="date"></label>
+  <label>Тональность<select id="sentiment-filter"><option value="">Любая</option><option value="positive">Позитивная</option><option value="neutral">Нейтральная</option><option value="negative">Негативная</option></select></label>
+  <label>Статус проверки<select id="review-filter"><option value="">Все публикации</option><option value="needs_review">На проверку</option><option value="predicted">Есть прогноз</option><option value="confirmed">Оценены вручную</option><option value="pending">Ожидают анализа</option></select></label>
+  <button class="primary">Найти</button><button type="button" id="refresh">Обновить</button>
+</form>
 <div id="error" role="alert" hidden class="error"></div><p id="found" class="muted" aria-live="polite">Загрузка публикаций…</p><section id="articles" aria-label="Публикации"></section>
 <nav class="pager" aria-label="Страницы"><button id="prev">← Назад</button><span id="page"></span><button id="nextpage">Далее →</button></nav>
 <details class="runs"><summary>История последних запусков</summary><div id="runs"></div></details>
-<footer>Темы и тональность-кандидат — словарные подсказки, а не проверенная разметка. Страница обновляется каждые 30 секунд.</footer>
+<footer>Темы-кандидаты определяются по ключевым словам. Страница обновляется каждые 30 секунд.</footer>
 </main>
-<dialog id="detail"><button id="close" aria-label="Закрыть">Закрыть ×</button><h2 id="detail-title"></h2><p id="detail-meta" class="meta"></p><a id="original" target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a><p id="fulltext"></p></dialog>
+<dialog id="detail" aria-labelledby="detail-title">
+  <button id="close" aria-label="Закрыть">Закрыть ×</button>
+  <h2 id="detail-title"></h2><p id="detail-meta" class="meta"></p>
+  <a id="original" target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>
+  <section class="review-panel" aria-label="Оценка тональности">
+    <p id="forecast"></p><blockquote id="forecast-evidence" hidden></blockquote>
+    <p id="forecast-reason" class="review-needed" hidden></p>
+    <p id="confirmed-sentiment"></p>
+    <form id="review-form" class="review-actions" hidden>
+      <label>Ручная оценка<select id="manual-sentiment" required><option value="">Выбрать тональность</option><option value="positive">Позитивная</option><option value="neutral">Нейтральная</option><option value="negative">Негативная</option></select></label>
+      <button class="primary" type="submit">Сохранить оценку</button>
+      <button type="button" id="confirm-forecast">Подтвердить прогноз</button>
+    </form>
+    <p id="review-feedback" role="status" aria-live="polite"></p>
+  </section>
+  <p id="fulltext"></p>
+</dialog>
 <script>
-let page=1, total=0, busy=false;
+let page=1, total=0, busy=false, refreshPending=false;
+let activeArticle=null, saving=false, detailRequest=0;
 const $=id=>document.getElementById(id);
 const date=s=>s?new Date(s).toLocaleString('ru-RU',{timeZone:'Asia/Yekaterinburg'}):'—';
 const labels={positive:'позитивная',negative:'негативная',neutral:'нейтральная'};
@@ -28,20 +60,95 @@ const statuses={ok:'Завершён',partial:'Завершён с ошибка�
  incomplete_errors:'Обход с ошибками загрузки или извлечения',blocked_antibot:'Остановлен антибот-защитой',
  no_candidates:'Ссылок на статьи не найдено'};
 function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;}
-async function api(url){const r=await fetch(url);if(!r.ok)throw Error('Ошибка запроса: '+r.status);return r.json();}
-async function openArticle(id){try{const r=await api('/api/articles/'+encodeURIComponent(id));$('detail-title').textContent=r.title;$('detail-meta').textContent=r.source_name+' · '+date(r.published_at);$('fulltext').textContent=r.text;const u=new URL(r.url);$('original').removeAttribute('href');if(['http:','https:'].includes(u.protocol))$('original').href=u.href;$('detail').showModal();}catch(e){$('error').hidden=false;$('error').textContent=e.message;}}
-async function refresh(){if(busy)return;busy=true;try{
+async function api(url, options){
+ const response=await fetch(url,options);
+ if(!response.ok){
+  const body=await response.json().catch(()=>({}));
+  throw Error(body.error||('Ошибка запроса: '+response.status));
+ }
+ return response.json();
+}
+function reviewText(a){
+ if(a.sentiment)return 'Ручная оценка: '+labels[a.sentiment];
+ const prediction=a.sentiment_prediction;
+ if(!prediction)return 'Ожидает анализа';
+ const tone=labels[prediction.sentiment];
+ if(a.review_state==='needs_review')return tone?'На проверку · прогноз: '+tone:'На проверку';
+ return 'Прогноз Qwen: '+(tone||'—');
+}
+function fillReview(a){
+ const prediction=a.sentiment_prediction;
+ $('forecast').textContent=prediction?'Прогноз Qwen: '+(labels[prediction.sentiment]||'—'):'Прогноз Qwen ожидается';
+ $('forecast-evidence').textContent=prediction?.evidence||'';
+ $('forecast-evidence').hidden=!prediction?.evidence;
+ $('forecast-reason').textContent=prediction?.review_reason||'';
+ $('forecast-reason').hidden=!prediction?.review_reason;
+ $('confirmed-sentiment').textContent=a.sentiment?'Подтверждённая оценка: '+labels[a.sentiment]:'Ожидает ручной оценки';
+ $('manual-sentiment').value=a.sentiment||'';
+ $('review-form').hidden=!a.can_review;
+ $('confirm-forecast').hidden=!prediction?.sentiment||prediction.sentiment===a.sentiment;
+}
+async function openArticle(id){
+ const token=++detailRequest;
+ try{
+  const a=await api('/api/articles/'+encodeURIComponent(id));
+  if(token!==detailRequest)return;
+  activeArticle=a;$('review-feedback').textContent='';fillReview(a);
+  $('detail-title').textContent=a.title;
+  $('detail-meta').textContent=a.source_name+' · '+date(a.published_at);
+  $('fulltext').textContent=a.text;
+  const url=new URL(a.url);
+  $('original').removeAttribute('href');
+  if(['http:','https:'].includes(url.protocol))$('original').href=url.href;
+  if(!$('detail').open)$('detail').showModal();
+ }catch(error){$('error').hidden=false;$('error').textContent=error.message;}
+}
+async function saveSentiment(label){
+ const article=activeArticle;
+ if(!article||!label||saving)return;
+ saving=true;
+ const controls=$('review-form').querySelectorAll('button,select');
+ controls.forEach(control=>control.disabled=true);
+ $('review-feedback').textContent='Сохранение…';
+ try{
+  const result=await api('/api/articles/'+encodeURIComponent(article.id)+'/sentiment',{
+   method:'PUT',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({sentiment:label,revision:article.revision,previous_sentiment:article.sentiment})
+  });
+  if(activeArticle===article){
+   Object.assign(article,result);
+   fillReview(article);
+   $('review-feedback').textContent='Оценка сохранена.';
+  }
+  void refresh();
+ }catch(error){
+  if(activeArticle===article)$('review-feedback').textContent=error.message;
+ }finally{
+  saving=false;
+  controls.forEach(control=>control.disabled=false);
+ }
+}
+async function refresh(){if(busy){refreshPending=true;return;}busy=true;try{
  const s=await api('/api/status');$('total').textContent=s.total.toLocaleString('ru-RU');$('sources-count').textContent=s.sources.length;
  const current=$('source').value;$('source').replaceChildren(new Option('Все источники',''));for(const x of s.sources)$('source').add(new Option(x.source_name+' ('+x.count+')',x.source));$('source').value=current;
  const sc=s.scheduler;$('scheduler').textContent=sc.running?'Собираем…':sc.enabled?'Каждые '+sc.interval_minutes+' мин':'Отключён';$('next').textContent=sc.error?'Последний запуск: '+sc.error:sc.next_run?'Следующий: '+date(sc.next_run):'';
- const q=new URLSearchParams({q:$('q').value,source:$('source').value,page,page_size:25});const r=await api('/api/articles?'+q);total=r.total;
+ const q=new URLSearchParams({q:$('q').value,source:$('source').value,page,page_size:25,
+  sentiment:$('sentiment-filter').value,review:$('review-filter').value});
+ if($('date-from').value)q.set('from',$('date-from').value);
+ if($('date-to').value)q.set('to',$('date-to').value);
+ const r=await api('/api/articles?'+q);total=r.total;
+ const lastPage=Math.max(1,Math.ceil(total/25));
+ if(page>lastPage){page=lastPage;refreshPending=true;return;}
  $('found').textContent='Найдено публикаций: '+total;$('articles').replaceChildren();
- for(const a of r.items){const el=node('article','');el.append(node('div',a.source_name+' · '+date(a.published_at),'meta'));const h=node('h2','');const b=node('button',a.title,'title');b.onclick=()=>openArticle(a.id);h.append(b);el.append(h,node('p',a.lead));for(const t of a.topic_candidates||[])el.append(node('span',t,'tag'));el.append(node('div','Тональность-кандидат: '+(labels[a.sentiment_candidate]||'—'),'meta'));$('articles').append(el);}
+ for(const a of r.items){const el=node('article','');el.append(node('div',a.source_name+' · '+date(a.published_at),'meta'));const h=node('h2','');const b=node('button',a.title,'title');b.onclick=()=>openArticle(a.id);h.append(b);el.append(h,node('p',a.lead));for(const t of a.topic_candidates||[])el.append(node('span',t,'tag'));el.append(node('div',reviewText(a),a.review_state==='needs_review'?'meta review-needed':'meta'));$('articles').append(el);}
  if(!r.items.length)$('articles').append(node('p','Публикаций по этому запросу нет.','muted'));
  $('page').textContent=page+' / '+Math.max(1,Math.ceil(total/25));$('prev').disabled=page===1;$('nextpage').disabled=page*25>=total;
  $('runs').replaceChildren();if(!s.runs.length)$('runs').append(node('p','Автоматический сбор ещё не запускался.','muted'));
  for(const r of s.runs){const el=node('div',date(r.started_at)+' — '+(statuses[r.status]||r.status),'run');if(r.details.error)el.append(node('p',r.details.error));for(const src of r.details.sources||[])el.append(node('div',(src.name||src.source)+': '+(statuses[src.status]||src.status)+'; найдено '+(src.stats?.relevant||0)+', ошибок загрузки '+(src.stats?.errors||0),'meta'));$('runs').append(el);}
  $('error').hidden=true;
- }catch(e){$('error').textContent='Не удалось обновить страницу. '+e.message;$('error').hidden=false;}finally{busy=false;}}
+ }catch(e){$('error').textContent='Не удалось обновить страницу. '+e.message;$('error').hidden=false;}
+ finally{busy=false;if(refreshPending){refreshPending=false;void refresh();}}}
+$('review-form').onsubmit=e=>{e.preventDefault();void saveSentiment($('manual-sentiment').value);};
+$('confirm-forecast').onclick=()=>void saveSentiment(activeArticle?.sentiment_prediction?.sentiment);
 $('filters').onsubmit=e=>{e.preventDefault();page=1;refresh();};$('refresh').onclick=refresh;$('prev').onclick=()=>{page--;refresh();};$('nextpage').onclick=()=>{page++;refresh();};$('close').onclick=()=>$('detail').close();refresh();setInterval(refresh,30000);
 </script></body></html>

@@ -1,8 +1,11 @@
 import copy
 import datetime as dt
+import json
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +14,9 @@ from utmn_parser.database import Database, database_path
 from utmn_parser.locking import parser_lock
 from utmn_parser.monitor import Scheduler, update
 from utmn_parser.pipeline import build_dataset
+from utmn_parser.report import build_report
+from utmn_parser.schema import LEGACY_SENTIMENT_FIELDS
+from utmn_parser.sentiment import EvidenceReview, Prediction, _review_reason, analyze_batch
 
 
 class MonitoringTests(unittest.TestCase):
@@ -38,12 +44,60 @@ class MonitoringTests(unittest.TestCase):
             'matched_keywords': ['ТюмГУ'], 'matched_fragments': {'text': ['ТюмГУ']},
             'relevance_score': 5.0, 'mention_prominence': 'title', 'mention_count': 3,
             'topic_candidates': ['наука и исследования'], 'topic_candidates_scores': {},
-            'sentiment_candidate': 'neutral', 'sentiment_candidate_score': 0.0,
-            'sentiment_candidate_hits': {}, 'sentiment': None, 'topic': None, 'topic_primary': None,
+            'sentiment': None, 'topic': None, 'topic_primary': None,
             'text_hash': 'a' * 40, 'dup_group': 'ria-test-fixture', 'dup_group_size': 1,
             'is_dup_canonical': True, 'similar_articles': [], 'parser_version': 'test',
         }
-        self.db = Database(database_path(self.cfg))
+        self.db = Database(database_path(self.cfg), self.cfg)
+
+    def test_migration_preserves_legacy_rows_and_rolls_back_on_failure(self):
+        record = dict(self.record, source='archive', sentiment='negative', topic=['прочее'])
+        self.db.upsert([record])
+        with self.db.connect() as db:
+            sql = db.execute("SELECT sql FROM sqlite_master WHERE name='articles'").fetchone()[0]
+            row = tuple(db.execute('SELECT * FROM articles').fetchone())
+        legacy = self.root / 'legacy.sqlite3'
+        with closing(sqlite3.connect(legacy)) as db, db:
+            db.execute(sql.replace(' REFERENCES sources(id)', ''))
+            placeholders = ','.join('?' for _ in row)
+            db.execute(f'INSERT INTO articles VALUES ({placeholders})', row)
+
+        with patch.object(Database, '_replace_mentions', side_effect=RuntimeError('test failure')):
+            with self.assertRaisesRegex(RuntimeError, 'test failure'):
+                Database(legacy, self.cfg)
+        with closing(sqlite3.connect(legacy)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 0)
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='sources'").fetchone())
+            self.assertEqual(db.execute('SELECT * FROM articles').fetchone(), row)
+
+        migrated = Database(legacy, self.cfg)
+        self.assertEqual(migrated.get(record['id'])['sentiment'], 'negative')
+        with migrated.connect() as db:
+            self.assertEqual(tuple(db.execute('SELECT * FROM articles').fetchone()), row)
+            self.assertEqual(db.execute("SELECT active FROM sources WHERE id='archive'").fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM mentions').fetchone()[0], 3)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("UPDATE articles SET source='missing'")
+        with Database(legacy, self.cfg).connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM mentions').fetchone()[0], 3)
+
+    def test_mentions_follow_text_updates_and_keep_context(self):
+        self.db.upsert([self.record])
+        self.db.upsert([self.record])
+        with self.db.connect() as db:
+            fields = db.execute('SELECT field, matched_text, context FROM mentions ORDER BY id').fetchall()
+            self.assertEqual([r['field'] for r in fields], ['title', 'text', 'text'])
+            self.assertIn('Тюменского государственного университета', fields[1]['context'])
+        updated_text = (
+            'В ТюмГУ открылась новая лаборатория. Расписание открытых занятий и условия участия '
+            'для школьников и студентов опубликованы на utmn.ru.'
+        )
+        self.db.upsert([dict(self.record, title='Открытие лаборатории', lead=updated_text,
+                             text=updated_text, text_len=len(updated_text))])
+        with self.db.connect() as db:
+            self.assertEqual([tuple(r) for r in db.execute('SELECT matched_text, context FROM mentions')],
+                             [('ТюмГУ', updated_text), ('utmn.ru', updated_text)])
 
     def test_idempotent_import_and_annotation_preservation(self):
         self.db.upsert([self.record])
@@ -57,6 +111,98 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(actual['sentiment'], 'negative')
         self.assertEqual(actual['topic'], [])
         self.assertEqual(actual['matched_fragments'], updated['matched_fragments'])
+
+    def test_old_exports_and_database_keep_final_sentiment_only(self):
+        labels = dict(zip(LEGACY_SENTIMENT_FIELDS, ('positive', 1.0, {'positive': ['успех']})))
+        old = dict(self.record, sentiment='negative', **labels)
+        path = self.cfg.path('jsonl')
+        path.write_text(json.dumps(old, ensure_ascii=False) + '\n', encoding='utf-8')
+        self.assertEqual(self.db.import_jsonl(path), 1)
+        actual = self.db.get(old['id'])
+        self.assertFalse(actual.keys() & labels.keys())
+        self.assertEqual(actual['sentiment'], 'negative')
+
+        with self.db.connect() as db:
+            legacy_payload = json.dumps(dict(actual, **labels), ensure_ascii=False)
+            db.execute('UPDATE articles SET payload=? WHERE id=?', (legacy_payload, old['id']))
+            db.execute('PRAGMA user_version=1')
+        upgraded = Database(self.db.path, self.cfg)
+        self.assertEqual(upgraded.get(old['id']), actual)
+
+        day = dt.date.fromisoformat(old['published_at'][:10])
+        report = build_report(self.cfg, Period(day, day), [old, dict(old, sentiment=None)], {}, {}, {})
+        self.assertEqual(report['sentiment'], {'negative': 1})
+        self.assertEqual(report['sentiment_labeled'], 1)
+
+    def test_sentiment_batch_saves_separately_and_skips_identical_input(self):
+        record = dict(self.record, sentiment='negative')
+        self.db.upsert([record])
+        content = json.dumps({
+            'assessment_target': 'Тюменский государственный университет', 'target_scope': 'utmn',
+            'sentiment': 'positive', 'evidence': record['title'], 'needs_review': False,
+        })
+        with patch('utmn_parser.sentiment.requests.Session') as factory:
+            session = factory.return_value.__enter__.return_value
+            session.get.return_value.json.return_value = {'data': [{'id': 'qwen3-8b-test'}]}
+            session.post.return_value.json.side_effect = [
+                {'choices': [{'finish_reason': 'length', 'message': {'content': '{"unfinished"'}}]},
+                {'choices': [{'finish_reason': 'stop', 'message': {'content': content}}]},
+                {'choices': [{'message': {'content': '{"supported":true,"reason":"Цитата подтверждает оценку."}'}}]},
+            ]
+            self.assertEqual(analyze_batch(self.db, 8081, [record['id']], 10), 0)
+            self.assertEqual(analyze_batch(self.db, 8081, [record['id']], 10), 0)
+            self.assertEqual([c.kwargs['json']['max_tokens'] for c in session.post.call_args_list],
+                             [220, 480, 220])
+            self.assertFalse(session.trust_env)
+        with self.db.connect() as db:
+            forecast = db.execute('SELECT article_id, sentiment, status FROM sentiment_predictions').fetchone()
+            self.assertEqual(tuple(forecast), (record['id'], 'positive', 'predicted'))
+        self.assertEqual(self.db.get(record['id'])['sentiment'], 'negative')
+
+    def test_sentiment_review_flags_external_target_and_unverified_quote(self):
+        prediction = Prediction(assessment_target='Перевозчик', target_scope='other', sentiment='negative',
+                                evidence='Такой цитаты в статье нет.', needs_review=False)
+        sections = ('Студенты пожаловались на маршрут до ТюмГУ.',)
+        reason = _review_reason(prediction, sections, ('ТюмГУ',))
+        self.assertIn('объект оценки', reason)
+        self.assertIn('цитата не подтверждена', reason)
+        neutral = prediction.model_copy(update={'sentiment': 'neutral', 'evidence': sections[0]})
+        self.assertIsNone(_review_reason(neutral, sections, ('ТюмГУ',)))
+
+    def test_sentiment_does_not_save_prediction_if_article_changes_during_request(self):
+        self.db.upsert([self.record])
+        prediction = Prediction(assessment_target='ТюмГУ', target_scope='utmn', sentiment='positive',
+                                evidence=self.record['title'], needs_review=False)
+
+        def finish_prediction(*args):
+            self.db.upsert([dict(self.record, title='Обновлённый заголовок')])
+            return prediction
+
+        with patch('utmn_parser.sentiment.requests.Session') as factory, \
+                patch('utmn_parser.sentiment._predict', side_effect=finish_prediction), \
+                patch('utmn_parser.sentiment._check_support', return_value=EvidenceReview(supported=True, reason='')):
+            session = factory.return_value.__enter__.return_value
+            session.get.return_value.json.return_value = {'data': [{'id': 'qwen3-8b-test'}]}
+            self.assertEqual(analyze_batch(self.db, 8081, [], 10), 0)
+        with self.db.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM sentiment_predictions').fetchone()[0], 0)
+
+    def test_sentiment_support_check_routes_valid_but_unsupported_quote_to_review(self):
+        self.db.upsert([self.record])
+        prediction = Prediction(assessment_target='ТюмГУ', target_scope='utmn', sentiment='positive',
+                                evidence=self.record['title'], needs_review=False)
+        reason = 'Цитата описывает событие без оценки университета.'
+        with patch('utmn_parser.sentiment.requests.Session') as factory, \
+                patch('utmn_parser.sentiment._predict', return_value=prediction), \
+                patch('utmn_parser.sentiment._check_support',
+                      return_value=EvidenceReview(supported=False, reason=reason)):
+            session = factory.return_value.__enter__.return_value
+            session.get.return_value.json.return_value = {'data': [{'id': 'qwen3-8b-test'}]}
+            self.assertEqual(analyze_batch(self.db, 8081, [], 10), 0)
+        with self.db.connect() as db:
+            row = db.execute('SELECT status, sentiment, review_reason FROM sentiment_predictions').fetchone()
+            self.assertEqual(tuple(row), ('needs_review', 'positive', reason))
+        self.assertIsNone(self.db.get(self.record['id'])['sentiment'])
 
     def test_bad_batch_does_not_partially_import(self):
         bad = dict(self.record, id='bad', lead=None)

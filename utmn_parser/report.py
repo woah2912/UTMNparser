@@ -59,16 +59,18 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
     per_source = Counter(r["source"] for r in records)
     primary = Counter((r.get("topic_candidates") or ["—"])[0] for r in records)
     multi = Counter(t for r in records for t in (r.get("topic_candidates") or []))
-    sent = Counter(r.get("sentiment_candidate") for r in records)
     sent_by_src: dict[str, Counter] = defaultdict(Counter)
     for r in records:
-        sent_by_src[r["source"]][r.get("sentiment_candidate")] += 1
+        if r.get("sentiment") in SENT_RU:
+            sent_by_src[r["source"]][r["sentiment"]] += 1
+    sent = sum(sent_by_src.values(), Counter())
+    labeled = sent.total()
     prominence = Counter(r.get("mention_prominence") for r in records)
     by_month = Counter((r.get("published_at") or "")[:7] for r in records)
     canon = sum(1 for r in records if r.get("is_dup_canonical"))
 
     flags_topics = [t for t in topic_names if multi.get(t, 0) / n < min_topic] if n else topic_names
-    flags_sent = [s for s in ("positive", "negative") if (sent.get(s, 0) / n if n else 0) < min_sent]
+    flags_sent = [s for s in ("positive", "negative") if labeled and sent.get(s, 0) / labeled < min_sent]
 
     # ---------- markdown
     md = [f"# Отчёт: публикации о ТюмГУ в СМИ",
@@ -84,7 +86,8 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
                ["Собрано релевантных статей (N)", f"{n} из {N}", "✅" if ready else "❌ мало"],
                ["Уникальных новостей (без учёта дублей)", canon, ""],
                ["Отчёт по источникам", "есть (раздел 2)", "✅"],
-               ["Распределение по темам и тональности", "есть (разделы 3–4)", "✅"],
+               ["Распределение по темам", "есть (раздел 3)", "✅"],
+               ["Разметка тональности", f"{labeled} из {n} (раздел 4)", ""],
                ["Валидация JSONL (схема, id, даты)",
                 f"{validation.get('valid', 0)}/{validation.get('lines', 0)} строк валидны",
                 "✅" if validation.get("ok") else "❌"],
@@ -153,8 +156,9 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
     md += [_table(["Тема", "Основная", "%", "Любая", "%", "Флаг"], rows), ""]
 
     # ---------- sentiment
-    md += ["## 4. Предварительная тональность (по словарям, относительно упоминания ТюмГУ)", ""]
-    rows = [[SENT_RU[s], sent.get(s, 0), _pct(sent.get(s, 0), n),
+    md += ["## 4. Тональность по отношению к ТюмГУ", "",
+           f"Оценка заполнена у {labeled} из {n} публикаций. Доли рассчитаны среди размеченных публикаций.", ""]
+    rows = [[SENT_RU[s], sent.get(s, 0), _pct(sent.get(s, 0), labeled),
              "⚠️ мало" if s in flags_sent else ""] for s in ("positive", "neutral", "negative")]
     md += [_table(["Тональность", "Статей", "%", "Флаг"], rows), ""]
     rows = []
@@ -171,9 +175,6 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
         md += [f"> ⚠️ Мало материалов с тональностью: {', '.join(SENT_RU[s] for s in flags_sent)} "
                f"(< {min_sent:.0%}). Учесть при расширении периода/источников; для обучения — "
                f"стратифицированная выборка или взвешивание классов.", ""]
-    md += ["> Предварительная тональность — эвристика по словарю, без учёта отрицаний и иронии. "
-           "Перекос в сторону «нейтрально/позитивно» типичен для официальных новостей вузов; "
-           "итоговую метку ставит разметчик.", ""]
 
     # ---------- misc
     md += ["## 5. Дубликаты и заметность упоминаний", "",
@@ -201,6 +202,7 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
         "per_source": dict(per_source),
         "topics_primary": dict(primary), "topics_any": dict(multi),
         "sentiment": dict(sent), "sentiment_by_source": {k: dict(v) for k, v in sent_by_src.items()},
+        "sentiment_labeled": labeled,
         "flags": {"topics_low": flags_topics, "sentiment_low": flags_sent},
         "prominence": dict(prominence), "by_month": dict(by_month),
         "dedup": {k: build_info.get(k) for k in ("groups_with_dups", "articles_in_dup_groups", "cross_source_groups",

@@ -16,7 +16,7 @@ def serve(cfg, host='127.0.0.1', port=8000, scheduled=True):
     try:
         with config.bind_socket() as listener:
             with parser_lock(cfg):
-                imported = Database(path).import_jsonl(cfg.path('jsonl'))
+                imported = Database(path, cfg).import_jsonl(cfg.path('jsonl'))
             print(f'Imported {imported} articles.', flush=True)
             if scheduler:
                 scheduler.start()

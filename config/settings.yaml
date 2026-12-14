@@ -116,7 +116,7 @@ output:
 
 report:
   min_topic_share: 0.05      # тема с долей ниже — помечается как «мало»
-  min_sentiment_share: 0.10  # тональность с долей ниже — помечается как «мало»
+  min_sentiment_share: 0.10  # минимальная доля класса среди размеченных публикаций
 
 database:
   path: data/monitoring.sqlite3

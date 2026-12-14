@@ -237,7 +237,12 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--refresh", action="store_true", help="игнорировать журнал посещённых URL")
 
     sub.add_parser("check", help="проверить robots.txt / AI-opt-out / доступность всех источников")
+    sub.add_parser('db-migrate', help='обновить схему и справочники SQLite')
     sub.add_parser('db-import', help='импортировать итоговый JSONL в SQLite без загрузки сайтов')
+    sp = sub.add_parser('analyze-sentiment', help='проверить тональность публикаций через локальную Qwen')
+    sp.add_argument('--port', type=int, default=8081, help='порт локального сервера llama.cpp')
+    sp.add_argument('--limit', type=int, default=20, help='максимум публикаций за запуск')
+    sp.add_argument('--article-id', action='append', default=[], help='анализ конкретной статьи, можно повторить')
     sub.add_parser('update', help='дозагрузка до сегодня, SQLite, JSONL и отчёт')
     sub.add_parser('worker', help='отдельный процесс автосбора без веб-сервера')
     sp = sub.add_parser('serve', help='дашборд и автоматический сбор каждые 30 минут')
@@ -269,11 +274,14 @@ def main(argv: list[str] | None = None) -> int:
         from .monitor import run_worker
         run_worker(cfg)
         return 0
-    if a.cmd == 'db-import':
+    if a.cmd in ('db-migrate', 'db-import'):
         from .database import Database, database_path
         from .locking import parser_lock
         with parser_lock(cfg):
-            db = Database(database_path(cfg))
+            db = Database(database_path(cfg), cfg)
+            if a.cmd == 'db-migrate':
+                print(f'Схема SQLite обновлена: {db.path}')
+                return 0
             count = db.import_jsonl(cfg.path('jsonl'))
         print(f'В SQLite синхронизировано {count} статей: {db.path}')
         return 0
@@ -282,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
         with prevent_sleep():
             result = update(cfg)
         return 0 if result == 'ok' else 1
+    if a.cmd == 'analyze-sentiment':
+        from .database import Database, database_path
+        from .sentiment import analyze_batch
+        if a.limit < 1 or not 1 <= a.port <= 65535:
+            p.error('укажи положительный --limit и --port в пределах 1–65535')
+        path = database_path(cfg)
+        if not path.is_file():
+            print(f'База публикаций не найдена: {path}')
+            return 1
+        return analyze_batch(Database(path, cfg), a.port, a.article_id, a.limit)
     if a.cmd == 'serve':
         from .web import serve
         serve(cfg, a.host, a.port, not a.no_scheduler)

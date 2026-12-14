@@ -259,15 +259,6 @@ class Topic(Section):
     keywords: list[Name]
 
 
-class Sentiment(Section):
-    labels: list[Literal["positive", "negative", "neutral"]]
-    weights: dict[Literal["title", "lead", "context"], Nonnegative]
-    min_evidence: Nonnegative
-    threshold: Ratio
-    positive: list[Name]
-    negative: list[Name]
-
-
 class Taxonomy(Section):
     mode: Literal["multi_label"] = "multi_label"
     max_labels: Count = 3
@@ -275,7 +266,13 @@ class Taxonomy(Section):
     relative_score: Ratio = 0.35
     fallback_topic: Name = "other"
     topics: list[Topic] = Field(min_length=1)
-    sentiment: Sentiment
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_taxonomy(cls, data):
+        if isinstance(data, dict) and "sentiment" in data:
+            return {key: value for key, value in data.items() if key != "sentiment"}
+        return data
 
     @model_validator(mode="after")
     def check_topics(self):
@@ -284,8 +281,7 @@ class Taxonomy(Section):
             raise ValueError("идентификаторы и имена тем должны быть уникальны")
         if self.fallback_topic not in ids:
             raise ValueError("fallback_topic должен ссылаться на существующую тему")
-        terms = self.sentiment.positive + self.sentiment.negative
-        terms += [term for topic in self.topics for term in topic.keywords]
+        terms = [term for topic in self.topics for term in topic.keywords]
         check_regexes([term[3:] for term in terms if term.startswith("re:")])
         return self
 

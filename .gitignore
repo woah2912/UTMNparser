@@ -13,6 +13,7 @@ reports/runs/
 # Локальный корпус статей
 /data/articles.jsonl
 /data/txt/
+/data/backups/
 
 # профиль браузера (куки, сессии) и отладочные дампы — не коммитить
 data/browser_profile/

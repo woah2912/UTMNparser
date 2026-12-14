@@ -21,7 +21,7 @@ def update(cfg):
     from .cli import cmd_build
 
     with parser_lock(cfg):
-        db = Database(database_path(cfg))
+        db = Database(database_path(cfg), cfg)
         db.import_jsonl(cfg.path('jsonl'))
         now = dt.datetime.now(ZoneInfo(cfg.timezone))
         today = now.date()
@@ -91,7 +91,7 @@ class Scheduler:
         data = self.status()
         data['enabled'] = True
         data['updated_at'] = dt.datetime.now(dt.timezone.utc).isoformat()
-        with Database(database_path(self.cfg)).connect() as con:
+        with Database(database_path(self.cfg), self.cfg).connect() as con:
             con.execute('INSERT INTO worker_state(id,payload) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',
                         (json.dumps(data),))
 
@@ -143,7 +143,7 @@ def run_worker(cfg):
         cfg.playwright['headless'] = True
     with parser_lock(cfg, name='worker.lock'):
         with parser_lock(cfg):
-            Database(database_path(cfg)).import_jsonl(cfg.path('jsonl'))
+            Database(database_path(cfg), cfg).import_jsonl(cfg.path('jsonl'))
         scheduler = Scheduler(cfg)
         def stop(signum, frame):
             log.info('Остановка worker после текущего сбора')
@@ -152,7 +152,7 @@ def run_worker(cfg):
         try:
             scheduler.loop()
         finally:
-            with Database(database_path(cfg)).connect() as con:
+            with Database(database_path(cfg), cfg).connect() as con:
                 con.execute('INSERT INTO worker_state(id,payload) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',
                             (json.dumps({'enabled': False, 'running': False}),))
             for s, handler in previous.items():
