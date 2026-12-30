@@ -21,7 +21,6 @@ log = logging.getLogger('utmn.monitor')
 def update(cfg):
     with parser_lock(cfg):
         db = Database(cfg.database_path, cfg.sources, cfg.keywords)
-        db.import_jsonl(cfg.path('jsonl'))
         now = dt.datetime.now(ZoneInfo(cfg.timezone))
         today = now.date()
         monitor = cfg.settings.get('monitor', {})
@@ -32,7 +31,10 @@ def update(cfg):
             # A running record under an acquired process lock means the previous process died.
             con.execute("UPDATE runs SET status='interrupted', finished_at=? WHERE status='running'", (now.isoformat(),))
             run_id = con.execute("INSERT INTO runs(started_at,status) VALUES (?,'running')", (now.isoformat(),)).lastrowid
-            checkpoints = {r['source']: dt.date.fromisoformat(r['day']) for r in con.execute('SELECT * FROM checkpoints')}
+            checkpoints = {
+                row['source']: dt.date.fromisoformat(row['last_successful_date'])
+                for row in con.execute('SELECT source, last_successful_date FROM checkpoints')
+            }
         results = []
         try:
             # Sources sharing the same checkpoint retain the parser's parallel execution.
@@ -60,8 +62,11 @@ def update(cfg):
             status = 'ok' if len(successful) == len(results) else 'partial'
             with db.connect() as con:
                 for r in successful:
-                    con.execute('INSERT INTO checkpoints(source,day) VALUES (?,?) ON CONFLICT(source) DO UPDATE SET day=excluded.day',
-                                (r['source'], today.isoformat()))
+                    con.execute("""
+                        INSERT INTO checkpoints(source, last_successful_date) VALUES (?, ?)
+                        ON CONFLICT(source) DO UPDATE
+                        SET last_successful_date=excluded.last_successful_date
+                    """, (r['source'], today.isoformat()))
                 con.execute('UPDATE runs SET status=?, finished_at=?, details=? WHERE id=?',
                             (status, dt.datetime.now(ZoneInfo(cfg.timezone)).isoformat(),
                              json.dumps({'sources': results}, ensure_ascii=False), run_id))

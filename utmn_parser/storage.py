@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterator
 
 log = logging.getLogger("utmn.storage")
 
@@ -25,18 +24,6 @@ def iter_jsonl(path: Path) -> Iterator[dict]:
                 log.warning("%s:%d — битая строка JSONL пропущена (%s)", path, n, e)
 
 
-def write_jsonl_atomic(path: Path, records: Iterable[dict]) -> int:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    n = 0
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            n += 1
-    os.replace(tmp, path)
-    return n
-
-
 class JsonlAppender:
     def __init__(self, path: Path):
         self.path = path
@@ -53,7 +40,7 @@ class VisitedState:
     """Журнал обработанных URL источника: url → последний статус.
 
     Статусы: relevant | irrelevant | out_of_window | extract_failed | error | robots_blocked
-    Повторно не загружаются: relevant, irrelevant, out_of_window, extract_failed (если не --refresh).
+    При изменении объектов заново проверяем irrelevant в текущем периоде.
     """
 
     FINAL = {"relevant", "irrelevant", "out_of_window", "extract_failed"}

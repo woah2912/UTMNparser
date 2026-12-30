@@ -6,7 +6,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from utmn_db.records import validate_jsonl
+from utmn_db.records import validate_records
 from utmn_nlp.topics import WeakLabeler
 
 from .config import Config, Period
@@ -54,7 +54,8 @@ def _table(headers: list[str], rows: list[list]) -> str:
 def build_dataset_report(cfg: Config, period: Period) -> dict:
     records, info = build_dataset(cfg, period)
     topics = WeakLabeler(cfg.taxonomy).topic_names + ["прочее"]
-    validation = validate_jsonl(cfg.path("jsonl"), topics, (period.start, period.end))
+    validation = validate_records(records, topics, (period.start, period.end))
+    validation["path"] = str(cfg.database_path)
     return build_report(cfg, period, records, info, load_last_runs(cfg), validation)
 
 
@@ -84,11 +85,11 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
     flags_sent = [s for s in ("positive", "negative") if labeled and sent.get(s, 0) / labeled < min_sent]
 
     # ---------- markdown
-    md = [f"# Отчёт: публикации о ТюмГУ в СМИ",
+    md = ["# Отчёт: мониторинг публикаций в СМИ",
           "",
           f"Сформирован: {now:%d.%m.%Y %H:%M}  ",
           f"Период: **{period}** (даты включительно)  ",
-          f"Файл данных: `{cfg.settings.get('output', {}).get('jsonl')}`",
+          f"База данных: `{cfg.database_path}`",
           ""]
 
     ready = n >= N
@@ -99,8 +100,8 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
                ["Отчёт по источникам", "есть (раздел 2)", "✅"],
                ["Распределение по темам", "есть (раздел 3)", "✅"],
                ["Разметка тональности", f"{labeled} из {n} (раздел 4)", ""],
-               ["Валидация JSONL (схема, id, даты)",
-                f"{validation.get('valid', 0)}/{validation.get('lines', 0)} строк валидны",
+               ["Проверка записей SQLite (схема, ID, даты, темы)",
+                f"{validation.get('valid', 0)}/{validation.get('records', 0)} записей валидны",
                 "✅" if validation.get("ok") else "❌"],
            ]), ""]
     if not ready:
@@ -167,7 +168,7 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
     md += [_table(["Тема", "Основная", "%", "Любая", "%", "Флаг"], rows), ""]
 
     # ---------- sentiment
-    md += ["## 4. Тональность по отношению к ТюмГУ", "",
+    md += ["## 4. Тональность публикаций", "",
            f"Оценка заполнена у {labeled} из {n} публикаций. Доли рассчитаны среди размеченных публикаций.", ""]
     rows = [[SENT_RU[s], sent.get(s, 0), _pct(sent.get(s, 0), labeled),
              "⚠️ мало" if s in flags_sent else ""] for s in ("positive", "neutral", "negative")]
@@ -196,12 +197,11 @@ def build_report(cfg: Config, period: Period, records: list[dict], build_info: d
                ["Пар точных копий (одинаковый text_hash)", build_info.get("exact_pairs", 0)],
                ["Пар почти одинаковых текстов (copy)", build_info.get("near_copy_pairs", 0)],
                ["Пар «то же событие другими словами» (same_event)", build_info.get("same_event_pairs", 0)],
-               ["ТюмГУ в заголовке", prominence.get("title", 0)],
-               ["ТюмГУ в лиде", prominence.get("lead", 0)],
+               ["Упоминание в заголовке", prominence.get("title", 0)],
+               ["Упоминание в подзаголовке", prominence.get("subtitle", 0)],
+               ["Упоминание в лиде", prominence.get("lead", 0)],
                ["Несколько упоминаний в тексте", prominence.get("body_multi", 0)],
                ["Одно упоминание в тексте (вскользь)", prominence.get("body_single", 0)],
-               ["Помечено как реклама (is_ad)", sum(1 for r in records if r.get("is_ad"))],
-               ["Есть автор", f"{sum(1 for r in records if r.get('author'))} из {n}"],
            ]), ""]
     if by_month:
         md += ["### По месяцам", "", _table(["Месяц", "Статей"], sorted(by_month.items())), ""]

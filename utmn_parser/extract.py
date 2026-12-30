@@ -32,9 +32,7 @@ class Extracted:
     paragraphs: list[str] = field(default_factory=list)
     published_at: dt.datetime | None = None
     published_origin: str | None = None
-    author: str | None = None
     body_method: str | None = None
-    is_ad: bool = False
 
 
 def clean_ws(s: str | None) -> str:
@@ -80,17 +78,6 @@ def find_ld_article(soup: BeautifulSoup) -> dict:
     return {}
 
 
-def ld_author(a: Any) -> str | None:
-    names = []
-    for x in _as_list(a):
-        if isinstance(x, str):
-            names.append(x)
-        elif isinstance(x, dict) and x.get("name"):
-            names.append(str(x["name"]))
-    names = [name for name in map(clean_ws, names) if name]
-    return ", ".join(dict.fromkeys(names)) or None
-
-
 # ---------------------------------------------------------------- helpers
 def _select_one(soup: BeautifulSoup, selectors: Any) -> Tag | None:
     for sel in _as_list(selectors):
@@ -117,14 +104,10 @@ class Extractor:
     def __init__(self, source_cfg: dict, global_extract_cfg: dict):
         self.x = source_cfg.get("extract", {}) or {}
         self.tz = source_cfg.get("timezone", "Asia/Yekaterinburg")
-        self.source_name = source_cfg.get("name", "")
         self.min_text_len = int(global_extract_cfg.get("min_text_len", 200))
         bp = list(global_extract_cfg.get("boilerplate", [])) + list(self.x.get("boilerplate", []))
         self.boilerplate = [re.compile(p, re.I) for p in bp]
         self.tail_boilerplate = [re.compile(p, re.I) for p in global_extract_cfg.get("tail_boilerplate", [])]
-        self.ad_markers = [re.compile(p, re.I | re.M) for p in global_extract_cfg.get("ad_markers", [])]
-        self.generic_authors = {a.lower() for a in self.x.get("generic_authors", [])} | {self.source_name.lower()}
-        self.author_strip = re.compile(self.x["author_strip_regex"]) if self.x.get("author_strip_regex") else None
         # удалить из абзацев служебный префикс (например, датлайн «МОСКВА, 9 ноя — РИА Новости.»)
         self.para_strip = re.compile(self.x["paragraph_strip_regex"]) if self.x.get("paragraph_strip_regex") else None
 
@@ -148,19 +131,6 @@ class Extractor:
         # --- дата публикации
         out.published_at, out.published_origin = self._date(soup, ld, url, ref)
 
-        # --- автор
-        author = None
-        el = _select_one(soup, self.x.get("author_selector"))
-        if el:
-            author = clean_ws(el.get_text(" ", strip=True))
-        if not author:
-            author = ld_author(ld.get("author")) or _meta(soup, "article:author", "author")
-        if author and self.author_strip:
-            author = clean_ws(self.author_strip.sub("", author))
-        if author and (author.lower() in self.generic_authors or author.startswith("http")):
-            author = None
-        out.author = author or None
-
         # --- подзаголовок (анонс)
         el = _select_one(soup, self.x.get("subtitle_selector"))
         sub = clean_ws(el.get_text(" ", strip=True)) if el else ""
@@ -171,8 +141,7 @@ class Extractor:
         # --- текст
         for tag in soup(JUNK_TAGS):
             tag.decompose()
-        paragraphs, method, raw_joined = self._body(soup, url, out.title, out.subtitle)
-        out.is_ad = "erid=" in url.lower() or any(r.search(raw_joined) for r in self.ad_markers)
+        paragraphs, method = self._body(soup, url, out.title, out.subtitle)
         out.paragraphs, out.body_method = paragraphs, method
         out.text = "\n\n".join(paragraphs)
         out.lead = next((p for p in paragraphs if len(p) >= 40 and not CAPTION_RE.match(p)),
@@ -222,14 +191,14 @@ class Extractor:
             return dt.datetime.combine(ud, dt.time(), ref.tzinfo if ref else None), "url"
         return None, None
 
-    def _body(self, soup, url, title, subtitle) -> tuple[list[str], str | None, str]:
+    def _body(self, soup, url, title, subtitle) -> tuple[list[str], str | None]:
         body = extract_main_text(str(soup), url=url, include_comments=False,
                                  include_tables=False, favor_precision=True)
         paragraphs = [clean_ws(p) for p in (body or "").splitlines()]
         cleaned = self._clean_paragraphs(paragraphs, title, subtitle)
         if len("\n\n".join(cleaned)) < self.min_text_len:
-            return [], None, ""
-        return cleaned, "trafilatura", "\n".join(p for p in paragraphs if p)
+            return [], None
+        return cleaned, "trafilatura"
 
     def _clean_paragraphs(self, paragraphs: list[str], title: str | None, subtitle: str | None) -> list[str]:
         out: list[str] = []

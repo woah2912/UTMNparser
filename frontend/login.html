@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Вход · Медиамониторинг ТюмГУ</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/accounts.css" />
+    <script type="module" src="/login.js"></script>
+  </head>
+  <body class="entry">
+    <main class="entry-card">
+      <section class="identity">
+        <div class="brand">
+          <svg viewBox="-1 51 125 190" fill="currentColor" aria-hidden="true">
+            <polygon points="122.2,70.4 90.7,52.3 0,104.7 0,140.2 30.5,158 30.5,123.3" />
+            <polygon points="61.1,239.3 61.1,140.4 30.5,158 30.5,221.5" /></svg
+          >ТюмГУ
+        </div>
+        <div class="identity-title">Медиамониторинг</div>
+        <p>Тюменский государственный<br />университет</p>
+        <canvas id="signal" aria-hidden="true"></canvas>
+      </section>
+      <section class="entry-fields">
+        <form id="login" method="post" hidden>
+          <h1>Вход в систему</h1>
+          <p id="intro" class="muted" hidden>
+            Создайте первую учётную запись для управления доступом сотрудников.
+          </p>
+          <label id="full-name" hidden
+            >Имя и фамилия
+            <input
+              name="name"
+              autocomplete="name"
+              minlength="2"
+              maxlength="160"
+              placeholder="Например, Анна Смирнова"
+            />
+          </label>
+          <label
+            >Логин
+            <input
+              name="username"
+              autocomplete="username"
+              pattern="[A-Za-z0-9._\-]{3,48}"
+              required
+              maxlength="48"
+              placeholder="Введите логин"
+            />
+            <small id="hint" hidden>От 3 символов. Латиница, цифры, точка, дефис или подчёркивание.</small>
+          </label>
+          <label
+            >Пароль
+            <span class="password-field">
+              <input
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                maxlength="256"
+                placeholder="Введите пароль"
+                required
+              />
+              <button type="button" class="plain" id="reveal" aria-label="Показать пароль"></button>
+            </span>
+          </label>
+          <label id="repeat" hidden
+            >Повторите пароль
+            <input
+              type="password"
+              name="confirm"
+              autocomplete="new-password"
+              maxlength="256"
+              placeholder="Ещё раз"
+            />
+          </label>
+          <button class="primary" type="submit">Войти</button>
+        </form>
+        <p id="error" role="alert"></p>
+      </section>
+    </main>
+  </body>
+</html>

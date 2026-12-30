@@ -90,11 +90,6 @@ extract:
     - "^Ранее\\b"
     - "^(Читайте|Смотрите) также"
     - "^Напомним, (ранее|что ранее)"
-  # Признаки рекламного материала (поле is_ad)
-  ad_markers:
-    - "\\berid\\b"
-    - "на правах рекламы"
-    - "^реклама[.\\s]*$"
 
 dedup:
   # copy — почти одинаковый текст (перепечатка)
@@ -106,7 +101,6 @@ dedup:
   event_max_days: 3          # максимальная разница дат публикации
 
 output:
-  jsonl: data/articles.jsonl
   raw_dir: data/raw
   state_dir: data/state
   reports_dir: reports

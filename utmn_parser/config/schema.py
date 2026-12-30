@@ -47,7 +47,7 @@ class PeriodSettings(Section):
 
 
 class Output(Section):
-    jsonl: Name
+    jsonl: Name | None = None  # путь для импорта старой выгрузки
     raw_dir: Name
     state_dir: Name
     reports_dir: Name
@@ -95,11 +95,17 @@ class ExtractSettings(Section):
     min_text_len: int = Field(default=200, ge=100)
     boilerplate: list[Name] = Field(default_factory=list)
     tail_boilerplate: list[Name] = Field(default_factory=list)
-    ad_markers: list[Name] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_extract(cls, data):
+        if isinstance(data, dict) and "ad_markers" in data:
+            return {key: value for key, value in data.items() if key != "ad_markers"}
+        return data
 
     @model_validator(mode="after")
     def check_patterns(self):
-        check_regexes(self.boilerplate + self.tail_boilerplate + self.ad_markers)
+        check_regexes(self.boilerplate + self.tail_boilerplate)
         return self
 
 

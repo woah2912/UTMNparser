@@ -1,0 +1,260 @@
+[hidden] {
+  display: none !important;
+}
+.entry {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 36px 20px;
+  background: #f0f4fb;
+}
+.entry-card {
+  width: min(1040px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: white;
+  border-radius: 24px;
+  box-shadow:
+    0 20px 70px #173a7514,
+    0 2px 6px #173a7509;
+  overflow: hidden;
+}
+.identity {
+  background: linear-gradient(145deg, #102f80 0%, #134fcb 50%, #2575ef 100%);
+  color: white;
+  min-height: 548px;
+  position: relative;
+  padding: clamp(30px, 4.4vw, 60px);
+}
+.identity .brand {
+  color: white;
+  font-size: 30px;
+}
+.identity .brand svg {
+  height: 46px;
+}
+.identity-title {
+  margin: 65px 0 12px;
+  font-size: clamp(28px, 3.2vw, 40px);
+  letter-spacing: -1.3px;
+  font-weight: 650;
+}
+.identity p {
+  color: #dae9ff;
+  font-size: 18px;
+}
+#signal {
+  position: absolute;
+  width: 100%;
+  height: 43%;
+  inset: auto 0 0;
+  pointer-events: none;
+}
+.entry-fields {
+  align-self: center;
+  padding: clamp(35px, 5vw, 68px);
+  min-width: 0;
+}
+.entry-fields form {
+  display: grid;
+  gap: 20px;
+}
+.entry-fields h1 {
+  font-size: clamp(25px, 2.4vw, 31px);
+  letter-spacing: -0.7px;
+  margin-bottom: 8px;
+}
+.entry-fields .muted {
+  margin-top: -17px;
+  font-size: 15px;
+}
+.entry-fields input,
+.entry-fields button.primary {
+  min-height: 47px;
+  font-size: 15px;
+}
+.entry-fields button.primary {
+  margin-top: 7px;
+}
+.entry-fields small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.entry-fields input::placeholder {
+  color: #8896ae;
+}
+.password-field {
+  position: relative;
+  display: block;
+}
+.password-field input {
+  padding-right: 44px;
+}
+#reveal {
+  position: absolute;
+  right: 5px;
+  width: 36px;
+  top: 3px;
+  height: 40px;
+  color: var(--muted);
+}
+#error:not(:empty) {
+  margin-top: 16px;
+  color: #b0273f;
+  font-size: 14px;
+}
+.mast .actions > [data-action="users"] {
+  margin-right: 16px;
+  min-height: 38px;
+  color: var(--blue);
+}
+@media (max-width: 820px) {
+  .mast .actions > [data-action="users"] {
+    display: none;
+  }
+}
+#profile {
+  position: relative;
+  margin-left: 10px;
+}
+#profile summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  color: #405373;
+}
+#profile summary::-webkit-details-marker {
+  display: none;
+}
+#profile summary span {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 650;
+  font-size: 14px;
+  background: #e6eeff;
+  color: #1c54cf;
+}
+.profile-box {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 13px);
+  width: 253px;
+  z-index: 6;
+  padding: 8px;
+  background: white;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  box-shadow: 0 15px 40px #173a7521;
+}
+.profile-box > div {
+  padding: 10px 12px 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+.profile-box small,
+.user-list small {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.profile-box button {
+  width: 100%;
+  border: 0;
+  justify-content: start;
+  padding: 0 12px;
+  gap: 12px;
+}
+.profile-box button:hover {
+  background: #eff4fe;
+}
+.user-list {
+  min-width: 660px;
+}
+.user-list td:first-child {
+  overflow-wrap: anywhere;
+  min-width: 140px;
+}
+#user-editor h3 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 970px) {
+  #profile {
+    margin-left: 0;
+  }
+  #profile summary svg {
+    display: none;
+  }
+  .identity {
+    padding: 32px;
+  }
+}
+@media (max-width: 780px) {
+  .entry {
+    padding: 16px;
+  }
+  .entry-card {
+    max-width: 480px;
+    grid-template-columns: 100%;
+    border-radius: 18px;
+  }
+  .identity {
+    min-height: 0;
+    padding: 24px 28px;
+  }
+  .identity .brand {
+    font-size: 21px;
+  }
+  .identity .brand svg {
+    height: 33px;
+  }
+  .identity-title {
+    font-size: 25px;
+    margin: 12px 0 0;
+    letter-spacing: -0.6px;
+  }
+  .identity p,
+  #signal {
+    display: none;
+  }
+  .entry-fields {
+    padding: 28px;
+  }
+  .entry-fields form {
+    gap: 16px;
+  }
+  .entry-fields input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 425px) {
+  .mast .actions {
+    flex-wrap: nowrap;
+  }
+  #profile summary span {
+    width: 33px;
+    height: 33px;
+    font-size: 12px;
+  }
+  #create {
+    font-size: 12px;
+    gap: 3px;
+    padding: 0 7px;
+  }
+}
+@media (max-width: 355px) {
+  #create {
+    font-size: 0;
+    gap: 0;
+    width: 36px;
+  }
+  .entry-fields,
+  .identity {
+    padding: 20px;
+  }
+}

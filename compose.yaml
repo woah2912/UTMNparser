@@ -7,6 +7,11 @@ services:
       args:
         INSTALL_BROWSER: "${UTMN_INSTALL_BROWSER:-0}"
     restart: unless-stopped
+    environment:
+      UTMN_QWEN_HOST: "${UTMN_QWEN_HOST:-host.docker.internal}"
+      UTMN_QWEN_PORT: "${UTMN_QWEN_PORT:-8081}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     init: true
     stop_grace_period: 2m
     volumes:
@@ -22,3 +27,17 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+  api:
+    image: utmn-media-api:local
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./utmn_parser/config/settings.yaml:/app/utmn_parser/config/settings.yaml:ro
+      - ./utmn_parser/config/sources.yaml:/app/utmn_parser/config/sources.yaml:ro
+      - ./utmn_parser/config/keywords.yaml:/app/utmn_parser/config/keywords.yaml:ro
+      - ./utmn_parser/config/taxonomy.yaml:/app/utmn_parser/config/taxonomy.yaml:ro

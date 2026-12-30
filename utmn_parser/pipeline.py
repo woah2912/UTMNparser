@@ -14,7 +14,7 @@ from utmn_db.database import Database
 from utmn_nlp.relevance import RelevanceMatcher
 from utmn_nlp.topics import WeakLabeler, mention_context
 
-from . import __version__
+from .analysis import analyze_pending
 from .config import Config, Period
 from .config.schema import DiscoverySettings
 from .dates import parse_iso, to_iso, zone
@@ -23,16 +23,16 @@ from .discovery import make_discovery, normalize_url
 from .extract import Extractor
 from .http import AntiBotDetected, FetchError, Fetcher, HostLimiter, RobotsCache, RobotsDisallowed
 from .locking import exclusive
-from .storage import JsonlAppender, VisitedState, iter_jsonl, write_jsonl_atomic
+from .storage import JsonlAppender, VisitedState, iter_jsonl
 
 log = logging.getLogger("utmn.pipeline")
 
 RECORD_KEYS = [
-    "id", "url", "source", "source_name", "source_priority", "title", "subtitle", "lead", "text",
-    "text_len", "published_at", "published_at_origin", "author", "collected_at", "is_ad",
+    "id", "url", "source", "source_name", "title", "subtitle", "lead", "text",
+    "text_len", "published_at", "collected_at",
     "matched_keywords", "matched_fragments", "relevance_score", "mention_prominence", "mention_count",
-    "topic_candidates", "topic_candidates_scores", "sentiment", "topic", "topic_primary",
-    "text_hash", "dup_group", "dup_group_size", "is_dup_canonical", "similar_articles", "parser_version",
+    "topic_candidates", "topic_candidates_scores", "sentiment",
+    "text_hash", "dup_group", "dup_group_size", "is_dup_canonical", "similar_articles",
 ]
 
 
@@ -181,7 +181,10 @@ class SourceRunner:
                     if not cand.date_hint and pub and period.contains(pub):
                         self.days[pub.date().isoformat()] += 1
                     stale_window = prev["status"] == "out_of_window" and pub and period.contains(pub)
-                    if not stale_window:
+                    changed_objects = (prev["status"] == "irrelevant"
+                                       and prev.get("object_version") != self.matcher.object_version
+                                       and (not pub or period.contains(pub)))
+                    if not stale_window and not changed_objects:
                         st = prev["status"]
                         if st in ("relevant", "irrelevant") and pub and not period.contains(pub):
                             st = "out_of_window"
@@ -225,10 +228,8 @@ class SourceRunner:
                     visited.add(url, "extract_failed", ts=to_iso(now), error=repr(e))
                     continue
                 pub = ex.published_at
-                origin = ex.published_origin
                 if pub is None and cand.date_hint:
                     pub = dt.datetime.combine(cand.date_hint, dt.time(), z)
-                    origin = "hint"
                 if pub is not None and not period.contains(pub):
                     self.stats["out_of_window"] += 1
                     visited.add(url, "out_of_window", ts=to_iso(now), published=to_iso(pub))
@@ -244,16 +245,16 @@ class SourceRunner:
                 rel = self.matcher.match(ex.title, ex.subtitle, ex.text, ex.lead)
                 if not rel.relevant:
                     self.stats["irrelevant"] += 1
-                    visited.add(url, "irrelevant", ts=to_iso(now), published=to_iso(pub))
+                    visited.add(url, "irrelevant", ts=to_iso(now), published=to_iso(pub),
+                                object_version=self.matcher.object_version)
                     continue
                 # -------------------------------
                 rec = {
                     "id": article_id(self.sid, url), "url": url, "source": self.sid,
-                    "source_name": scfg.get("name", self.sid), "source_priority": int(scfg.get("priority", 1)),
                     "title": ex.title, "subtitle": ex.subtitle, "lead": ex.lead, "text": ex.text,
-                    "text_len": len(ex.text), "published_at": to_iso(pub), "published_at_origin": origin,
-                    "author": ex.author, "collected_at": to_iso(now), "is_ad": ex.is_ad,
-                    "body_method": ex.body_method, "parser_version": __version__,
+                    "text_len": len(ex.text), "published_at": to_iso(pub),
+                    "collected_at": to_iso(now),
+                    "body_method": ex.body_method,
                 }
                 raw.append(rec)
                 self.stats["relevant"] += 1
@@ -282,7 +283,7 @@ class SourceRunner:
 def crawl(cfg: Config, sources: list[str], period: Period, limit: int | None = None,
           refresh: bool = False) -> list[dict]:
     shared = Shared(cfg)
-    matcher = RelevanceMatcher(cfg.keywords)
+    matcher = Database(cfg.database_path, cfg.sources, cfg.keywords).collection_matcher()
     workers = max(1, int(cfg.http.get("parallel_sources", 3)))
     log.info("Сбор: период %s, источники: %s", period, ", ".join(sources))
     results = []
@@ -296,20 +297,13 @@ def crawl(cfg: Config, sources: list[str], period: Period, limit: int | None = N
 # ====================================================================== build
 @exclusive
 def build_dataset(cfg: Config, period: Period) -> tuple[list[dict], dict]:
-    matcher = RelevanceMatcher(cfg.keywords)
     labeler = WeakLabeler(cfg.taxonomy)
     raw_dir = cfg.path("raw_dir")
     database = Database(cfg.database_path, cfg.sources, cfg.keywords)
-    # Retain imported articles even when data/raw is absent (e.g. a Git clone).
-    baseline = {r['url']: r for r in iter_jsonl(cfg.path('jsonl'))}
-    baseline.update((r['url'], r) for r in database.iter_records())
-    by_url: dict[str, dict] = dict(baseline)
+    matcher = database.collection_matcher()
+    by_url = {record['url']: record for record in database.iter_records()}
     for p in sorted(raw_dir.glob("*.jsonl")):
         for r in iter_jsonl(p):
-            old = baseline.get(r['url'], {})
-            for key in ('sentiment', 'topic', 'topic_primary'):
-                if old.get(key) is not None:
-                    r[key] = old[key]
             by_url[r["url"]] = r
     info = Counter(raw_total=len(by_url))
     records = []
@@ -334,9 +328,6 @@ def build_dataset(cfg: Config, period: Period) -> tuple[list[dict], dict]:
             "mention_count": rel.mentions,
             "topic_candidates": tp.candidates,
             "topic_candidates_scores": tp.scores,
-            "sentiment": r.get("sentiment"),
-            "topic": r.get("topic"),
-            "topic_primary": r.get("topic_primary"),
         })
         records.append(r)
     records.sort(key=lambda r: (r.get("published_at") or "", r["source"], r["id"]))
@@ -346,9 +337,11 @@ def build_dataset(cfg: Config, period: Period) -> tuple[list[dict], dict]:
                                   int(d.get("event_max_days", 3))))
     final = [{k: r.get(k) for k in RECORD_KEYS} for r in reversed(records)]
     info['database_synced'] = database.upsert(final)
-    n = write_jsonl_atomic(cfg.path("jsonl"), final)
-    info["written"] = n
-    log.info("Датасет: %d статей → %s", n, cfg.path("jsonl"))
+    analyze_pending(database)
+    stored = {record['id']: record for record in database.iter_records()}
+    for record in final:
+        record.update(stored[record['id']])
+    log.info("Корпус: %d статей → %s", len(final), cfg.database_path)
     return final, dict(info)
 
 

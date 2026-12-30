@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img"><title>Архитектура системы медиамониторинга ТюмГУ</title><desc>Браузер обращается к веб-приложению. Парсер получает материалы СМИ и вызывает локальную модель Qwen. Оба контейнера читают и записывают данные в SQLite.</desc><rect width="100%" height="100%" fill="white"/>
+<text x="40.00" y="75.83" font-family="Arial, sans-serif" font-size="43" font-weight="700" fill="#102B48">Архитектура системы медиамониторинга ТюмГУ</text>
+<text x="1509.48" y="71.94" font-family="Arial, sans-serif" font-size="23" font-weight="400" fill="#465F77">UML  /  Диаграмма развёртывания</text>
+<line x1="40" y1="108" x2="1880" y2="108" stroke="#B8CDDF" stroke-width="2"/>
+<line x1="40" y1="108" x2="204" y2="108" stroke="#1458A5" stroke-width="5"/>
+<rect x="460" y="136" width="1000" height="904" rx="15" fill="#EEF4FA" stroke="none" stroke-width="1.6"/>
+<rect x="1420" y="476" width="480" height="564" rx="15" fill="#EEF4FA" stroke="none" stroke-width="1.6"/>
+<text x="40.00" y="181.97" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#102B48">Рабочее место</text>
+<text x="490.00" y="181.97" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#102B48">Локальный сервер</text>
+<text x="1124.37" y="179.90" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#465F77">Docker Compose  ·  Python 3.12</text>
+<text x="1560.00" y="181.97" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#102B48">Внешние источники</text>
+<rect x="40" y="212" width="320" height="530" rx="11" fill="#F5F8FC" stroke="#8AA7C2" stroke-width="1.8"/>
+<text x="61.00" y="247.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#465F77">«среда выполнения»</text>
+<text x="61.00" y="291.31" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#102B48">Веб-браузер</text>
+<text x="61.00" y="321.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">HTML, CSS, JavaScript</text>
+<rect x="56" y="350" width="288" height="174" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="74.00" y="384.90" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#102B48">Интерфейс УСК</text>
+<text x="74.00" y="415.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Выбор объектов и СМИ,</text>
+<text x="74.00" y="440.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">поиск публикаций,</text>
+<text x="74.00" y="465.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">просмотр аналитики</text>
+<text x="74.00" y="490.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">и создание отчётов</text>
+<rect x="309" y="367" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.7"/>
+<rect x="305" y="371" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="305" y="379" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="56" y="540" width="288" height="184" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="74.00" y="574.90" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#102B48">Администрирование</text>
+<text x="74.00" y="605.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Управление учётными</text>
+<text x="74.00" y="630.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">записями и просмотр</text>
+<text x="74.00" y="655.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">отчётов всех сотрудников</text>
+<rect x="309" y="557" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.7"/>
+<rect x="305" y="561" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="305" y="569" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="490" y="212" width="452" height="530" rx="11" fill="#E1EDFC" stroke="#8EAED3" stroke-width="1.8"/>
+<text x="512.00" y="247.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">«контейнер Docker»  api</text>
+<text x="512.00" y="288.31" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#102B48">Веб-приложение</text>
+<text x="512.00" y="317.90" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#304C65">FastAPI  ·  Uvicorn  ·  порт 8000</text>
+<rect x="978" y="212" width="452" height="530" rx="11" fill="#DFF2F1" stroke="#82B7B7" stroke-width="1.8"/>
+<text x="1000.00" y="247.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">«контейнер Docker»  parser</text>
+<text x="1000.00" y="288.31" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#102B48">Фоновый сбор</text>
+<text x="1000.00" y="317.90" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#304C65">Запуск каждые 30 минут</text>
+<rect x="506" y="340" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="524.00" y="375.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Доступ к системе</text>
+<text x="524.00" y="405.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Вход, проверка сеанса и прав</text>
+<text x="524.00" y="430.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">сотрудника или администратора</text>
+<rect x="891" y="357" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.7"/>
+<rect x="887" y="361" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="887" y="369" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="506" y="473" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="524.00" y="508.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Поиск и аналитика</text>
+<text x="524.00" y="538.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Объекты мониторинга, фильтры,</text>
+<text x="524.00" y="563.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">статистика и динамика упоминаний</text>
+<rect x="891" y="490" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.7"/>
+<rect x="887" y="494" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="887" y="502" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="506" y="606" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="524.00" y="641.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Отчёты и архив</text>
+<text x="524.00" y="671.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Сохранение параметров и выборки,</text>
+<text x="524.00" y="696.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">формирование документов DOCX</text>
+<rect x="891" y="623" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.7"/>
+<rect x="887" y="627" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="887" y="635" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#1458A5" stroke-width="1.5"/>
+<rect x="994" y="340" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="1012.00" y="375.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Загрузка публикаций</text>
+<text x="1012.00" y="405.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Поиск ссылок, загрузка страниц,</text>
+<text x="1012.00" y="430.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">извлечение текста через Trafilatura</text>
+<rect x="1379" y="357" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#076D73" stroke-width="1.7"/>
+<rect x="1375" y="361" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="1375" y="369" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="994" y="473" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="1012.00" y="508.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Обработка текста</text>
+<text x="1012.00" y="538.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Поиск упоминаний, темы по словарю,</text>
+<text x="1012.00" y="563.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">сравнение текстов через MinHash</text>
+<rect x="1379" y="490" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#076D73" stroke-width="1.7"/>
+<rect x="1375" y="494" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="1375" y="502" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="994" y="606" width="420" height="118" rx="7" fill="#FFFFFF" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="1012.00" y="641.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Анализ публикаций</text>
+<text x="1012.00" y="671.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Запрос к модели после записи статьи,</text>
+<text x="1012.00" y="696.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">сохранение оценок в базе данных</text>
+<rect x="1379" y="623" width="17" height="21" rx="1" fill="#FFFFFF" stroke="#076D73" stroke-width="1.7"/>
+<rect x="1375" y="627" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="1375" y="635" width="9" height="4" rx="0" fill="#FFFFFF" stroke="#076D73" stroke-width="1.5"/>
+<rect x="1560" y="212" width="320" height="230" rx="11" fill="#FFFFFF" stroke="#465F77" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1581.00" y="247.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#465F77">«внешняя система»</text>
+<text x="1581.00" y="291.31" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#102B48">Сайты СМИ</text>
+<text x="1581.00" y="333.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Региональные и федеральные</text>
+<text x="1581.00" y="360.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">издания, новостные ленты</text>
+<text x="1581.00" y="387.56" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">и архивы публикаций</text>
+<rect x="1560" y="504" width="320" height="238" rx="11" fill="#FFFFFF" stroke="#82B7B7" stroke-width="1.8"/>
+<text x="1581.00" y="538.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">«локальный процесс»</text>
+<text x="1581.00" y="579.32" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#102B48">Qwen3-8B</text>
+<text x="1581.00" y="609.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">llama.cpp  ·  llama-server</text>
+<line x1="1581" y1="626" x2="1859" y2="626" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="1581.00" y="659.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Тональность всей статьи</text>
+<text x="1581.00" y="685.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">и главная роль объекта</text>
+<text x="1581.00" y="711.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">в публикации (да или нет)</text>
+<rect x="40" y="842" width="320" height="168" rx="10" fill="#FFFFFF" stroke="#8AA7C2" stroke-width="1.7"/>
+<text x="60.00" y="875.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#465F77">«артефакт»</text>
+<text x="60.00" y="915.28" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#102B48">Отчёт DOCX</text>
+<text x="60.00" y="950.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Документ с показателями,</text>
+<text x="60.00" y="978.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">графиками и выводами</text>
+<line x1="311" y1="862" x2="326" y2="862" stroke="#1458A5" stroke-width="2"/>
+<line x1="326" y1="862" x2="335" y2="871" stroke="#1458A5" stroke-width="2"/>
+<line x1="335" y1="871" x2="335" y2="892" stroke="#1458A5" stroke-width="2"/>
+<line x1="335" y1="892" x2="311" y2="892" stroke="#1458A5" stroke-width="2"/>
+<line x1="311" y1="892" x2="311" y2="862" stroke="#1458A5" stroke-width="2"/>
+<line x1="326" y1="862" x2="326" y2="871" stroke="#1458A5" stroke-width="2"/>
+<line x1="326" y1="871" x2="335" y2="871" stroke="#1458A5" stroke-width="2"/>
+<rect x="1560" y="842" width="320" height="168" rx="10" fill="#FFFFFF" stroke="#8AA7C2" stroke-width="1.7"/>
+<text x="1580.00" y="875.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#465F77">«артефакт»</text>
+<text x="1580.00" y="915.28" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#102B48">Веса модели</text>
+<text x="1580.00" y="950.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Файл GGUF</text>
+<text x="1580.00" y="978.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Квантование Q4_K_M</text>
+<line x1="1831" y1="862" x2="1846" y2="862" stroke="#1458A5" stroke-width="2"/>
+<line x1="1846" y1="862" x2="1855" y2="871" stroke="#1458A5" stroke-width="2"/>
+<line x1="1855" y1="871" x2="1855" y2="892" stroke="#1458A5" stroke-width="2"/>
+<line x1="1855" y1="892" x2="1831" y2="892" stroke="#1458A5" stroke-width="2"/>
+<line x1="1831" y1="892" x2="1831" y2="862" stroke="#1458A5" stroke-width="2"/>
+<line x1="1846" y1="862" x2="1846" y2="871" stroke="#1458A5" stroke-width="2"/>
+<line x1="1846" y1="871" x2="1855" y2="871" stroke="#1458A5" stroke-width="2"/>
+<rect x="490" y="842" width="940" height="168" rx="10" fill="#FFFFFF" stroke="#8AA7C2" stroke-width="1.8"/>
+<text x="514.00" y="875.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">«база данных»</text>
+<text x="514.00" y="918.66" font-family="Arial, sans-serif" font-size="28" font-weight="700" fill="#102B48">SQLite</text>
+<text x="514.00" y="957.90" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#304C65">monitoring.sqlite3</text>
+<line x1="764" y1="868" x2="764" y2="984" stroke="#B8CDDF" stroke-width="1.5"/>
+<text x="792.00" y="885.59" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#102B48">Общие данные приложения</text>
+<text x="792.00" y="921.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Публикации, источники, темы, объекты и упоминания</text>
+<text x="792.00" y="950.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">Пользователи, параметры отчётов и состав выборок</text>
+<text x="792.00" y="979.55" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#304C65">История запусков и контрольные даты сбора</text>
+<line x1="360" y1="404" x2="490" y2="404" stroke="#1458A5" stroke-width="2.6"/>
+<polygon points="360,404 371.47032716193155,410.11813654622506 371.47032716193155,397.88186345377494" fill="#1458A5"/>
+<polygon points="490,404 478.52967283806845,397.88186345377494 478.52967283806845,410.11813654622506" fill="#1458A5"/>
+<text x="402.81" y="387.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">HTTP</text>
+<text x="364.08" y="431.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">HTML, CSS, JS</text>
+<line x1="360" y1="559" x2="490" y2="559" stroke="#1458A5" stroke-width="2.6"/>
+<polygon points="360,559 371.47032716193155,565.1181365462251 371.47032716193155,552.8818634537749" fill="#1458A5"/>
+<polygon points="490,559 478.52967283806845,552.8818634537749 478.52967283806845,565.1181365462251" fill="#1458A5"/>
+<text x="385.80" y="542.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">REST API</text>
+<text x="401.85" y="586.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">JSON</text>
+<line x1="360" y1="665" x2="490" y2="665" stroke="#1458A5" stroke-width="2.6"/>
+<polygon points="360,665 371.47032716193155,671.1181365462251 371.47032716193155,658.8818634537749" fill="#1458A5"/>
+<text x="400.40" y="648.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">Отчёт</text>
+<text x="400.44" y="692.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">DOCX</text>
+<line x1="1430" y1="394" x2="1560" y2="394" stroke="#076D73" stroke-width="2.6"/>
+<polygon points="1430,394 1441.4703271619317,400.11813654622506 1441.4703271619317,387.88186345377494" fill="#076D73"/>
+<polygon points="1560,394 1548.5296728380683,387.88186345377494 1548.5296728380683,400.11813654622506" fill="#076D73"/>
+<text x="1467.14" y="377.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">HTTPS</text>
+<text x="1448.73" y="421.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">HTML, XML</text>
+<line x1="1430" y1="663" x2="1560" y2="663" stroke="#076D73" stroke-width="2.6"/>
+<polygon points="1430,663 1441.4703271619317,669.1181365462251 1441.4703271619317,656.8818634537749" fill="#076D73"/>
+<polygon points="1560,663 1548.5296728380683,656.8818634537749 1548.5296728380683,669.1181365462251" fill="#076D73"/>
+<text x="1442.58" y="646.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">HTTP / JSON</text>
+<text x="1454.05" y="690.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">порт 8081</text>
+<line x1="200" y1="742" x2="200" y2="842" stroke="#1458A5" stroke-width="2.6"/>
+<polygon points="200,842 206.11813654622506,830.5296728380684 193.88186345377494,830.5296728380684" fill="#1458A5"/>
+<text x="215.00" y="796.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">скачивание</text>
+<line x1="716" y1="742" x2="716" y2="842" stroke="#1458A5" stroke-width="2.6"/>
+<polygon points="716,742 709.8818634537749,753.4703271619316 722.1181365462251,753.4703271619316" fill="#1458A5"/>
+<polygon points="716,842 722.1181365462251,830.5296728380684 709.8818634537749,830.5296728380684" fill="#1458A5"/>
+<text x="731.00" y="796.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1458A5">чтение и запись</text>
+<line x1="1204" y1="742" x2="1204" y2="842" stroke="#076D73" stroke-width="2.6"/>
+<polygon points="1204,742 1197.881863453775,753.4703271619316 1210.118136546225,753.4703271619316" fill="#076D73"/>
+<polygon points="1204,842 1210.118136546225,830.5296728380684 1197.881863453775,830.5296728380684" fill="#076D73"/>
+<text x="1219.00" y="796.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">чтение и запись</text>
+<line x1="1720" y1="742" x2="1720" y2="842" stroke="#076D73" stroke-width="2.6"/>
+<polygon points="1720,742 1713.881863453775,753.4703271619316 1726.118136546225,753.4703271619316" fill="#076D73"/>
+<text x="1735.00" y="796.87" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#076D73">загрузка весов</text>
+</svg>

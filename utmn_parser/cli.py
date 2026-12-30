@@ -2,9 +2,9 @@
 
   python -m utmn_parser check                     проверка robots.txt / AI-opt-out / доступности всех источников
   python -m utmn_parser crawl --stage pilot       сбор (pilot | regional | federal | all) или --sources a,b
-  python -m utmn_parser build                     разметка-подсказки, дедуп, JSONL и отчёт
+  python -m utmn_parser build                     разметка-подсказки, дедуп, SQLite и отчёт
   python -m utmn_parser run --stage pilot         crawl + build (+ авторасширение периода, если включено)
-  python -m utmn_parser validate                  проверка итогового JSONL
+  python -m utmn_parser validate                  проверка публикаций в SQLite
 """
 from __future__ import annotations
 
@@ -12,8 +12,9 @@ import argparse
 import logging
 import logging.handlers
 import sys
+from pathlib import Path
 
-from .config import Config, Period
+from .config import ROOT, Config, Period
 
 
 def setup_logging(cfg: Config, verbose: bool = False) -> None:
@@ -143,8 +144,8 @@ def cmd_build(cfg: Config, a) -> dict:
     period = _period(cfg, a)
     rep = build_dataset_report(cfg, period)
     v = rep['validation']
-    print(f"\nДатасет: {rep['total']} статей → {cfg.path('jsonl')}")
-    print(f"Валидация: {'OK' if v.get('ok') else 'ЕСТЬ ОШИБКИ'} ({v['valid']}/{v['lines']})")
+    print(f"\nКорпус: {rep['total']} статей → {cfg.database_path}")
+    print(f"Валидация: {'OK' if v.get('ok') else 'ЕСТЬ ОШИБКИ'} ({v['valid']}/{v['records']})")
     for err in v.get("errors", [])[:5]:
         print("   ", err)
     print(f"Отчёт: {cfg.path('reports_dir') / 'report.md'}")
@@ -169,9 +170,10 @@ def cmd_extract(cfg: Config, a) -> int:
     from .dates import zone
     from .extract import Extractor
     from .pipeline import Shared, make_fetcher
-    from utmn_nlp.relevance import RelevanceMatcher
+    from utmn_db.database import Database
 
     scfg = cfg.sources[a.source]
+    m = Database(cfg.database_path, cfg.sources, cfg.keywords).collection_matcher()
     shared = Shared(cfg)
     try:
         f = make_fetcher(cfg, shared, a.js or (scfg.get("render") == "js" and not a.static))
@@ -179,7 +181,6 @@ def cmd_extract(cfg: Config, a) -> int:
         logging.getLogger("utmn").error("%s", e)
         return 1
     x = Extractor(scfg, cfg.extract)
-    m = RelevanceMatcher(cfg.keywords)
     try:
         for url in a.urls:
             page = f.get(url)
@@ -189,10 +190,9 @@ def cmd_extract(cfg: Config, a) -> int:
             print("URL:      ", url, f"(HTTP {page.status}, {page.elapsed:.2f} c)")
             print("title:    ", ex.title)
             print("published:", ex.published_at, f"[{ex.published_origin}]")
-            print("author:   ", ex.author)
             print("subtitle: ", ex.subtitle)
             print("lead:     ", ex.lead)
-            print(f"text:      {len(ex.text)} симв., {len(ex.paragraphs)} абзацев, метод={ex.body_method}, реклама={ex.is_ad}")
+            print(f"text:      {len(ex.text)} симв., {len(ex.paragraphs)} абзацев, метод={ex.body_method}")
             for p in ex.paragraphs[:4]:
                 print("   |", p[:160])
             if len(ex.paragraphs) > 4:
@@ -205,12 +205,17 @@ def cmd_extract(cfg: Config, a) -> int:
 
 
 def cmd_validate(cfg: Config, a) -> int:
-    from utmn_db.records import validate_jsonl
+    from utmn_db.database import Database
+    from utmn_db.records import validate_records
     from utmn_nlp.topics import WeakLabeler
     period = _period(cfg, a)
-    v = validate_jsonl(cfg.path("jsonl"), WeakLabeler(cfg.taxonomy).topic_names + ["прочее"],
-                       (period.start, period.end))
-    print({k: v[k] for k in ("lines", "valid", "duplicate_ids", "out_of_period", "unknown_topics", "ok")})
+    if not cfg.database_path.is_file():
+        print(f"База публикаций не найдена: {cfg.database_path}")
+        return 1
+    db = Database(cfg.database_path, cfg.sources, cfg.keywords)
+    v = validate_records(db.iter_records(), WeakLabeler(cfg.taxonomy).topic_names + ["прочее"],
+                         (period.start, period.end))
+    print({k: v[k] for k in ("records", "valid", "duplicate_ids", "out_of_period", "unknown_topics", "ok")})
     for err in v["errors"][:10]:
         print("  ", err)
     return 0 if v["ok"] else 1
@@ -236,12 +241,17 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("check", help="проверить robots.txt / AI-opt-out / доступность всех источников")
     sub.add_parser('db-migrate', help='обновить схему и справочники SQLite')
-    sub.add_parser('db-import', help='импортировать итоговый JSONL в SQLite без загрузки сайтов')
-    sp = sub.add_parser('analyze-sentiment', help='проверить тональность публикаций через локальную Qwen')
-    sp.add_argument('--port', type=int, default=8081, help='порт локального сервера llama.cpp')
-    sp.add_argument('--limit', type=int, default=20, help='максимум публикаций за запуск')
-    sp.add_argument('--article-id', action='append', default=[], help='анализ конкретной статьи, можно повторить')
-    sub.add_parser('update', help='дозагрузка до сегодня, SQLite, JSONL и отчёт')
+    sp = sub.add_parser('db-import', help='импортировать старую выгрузку JSONL в SQLite')
+    sp.add_argument('path', type=Path, nargs='?', help='путь к старой выгрузке')
+    sp = sub.add_parser('analyze-sentiment', help='оценить тональность публикаций через локальную Qwen')
+    role_sp = sub.add_parser('analyze-role', help='определить главную роль объекта через локальную Qwen')
+    role_sp.add_argument('--object-id', default='utmn', help='ID объекта мониторинга, по умолчанию utmn')
+    for analysis_sp in (sp, role_sp):
+        analysis_sp.add_argument('--port', type=int, default=8081, help='порт локального сервера llama.cpp')
+        analysis_sp.add_argument('--limit', type=int, default=20, help='максимум публикаций за запуск')
+        analysis_sp.add_argument('--article-id', action='append', default=[], help='анализ конкретной статьи, можно повторить')
+        analysis_sp.add_argument('--force', action='store_true', help='повторно анализировать уже оценённые публикации')
+    sub.add_parser('update', help='дозагрузка до сегодня, SQLite и отчёт')
     sub.add_parser('worker', help='автосбор по расписанию')
     sp = sub.add_parser("crawl", help="собрать статьи")
     period_args(sp)
@@ -251,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("run", help="crawl + build")
     period_args(sp)
     source_args(sp)
-    sp = sub.add_parser("validate", help="проверить итоговый JSONL")
+    sp = sub.add_parser("validate", help="проверить публикации в SQLite")
     period_args(sp)
     sp = sub.add_parser("extract", help="отладка: извлечь поля из URL статей источника")
     sp.add_argument("--source", required=True)
@@ -274,7 +284,15 @@ def main(argv: list[str] | None = None) -> int:
             if a.cmd == 'db-migrate':
                 print(f'Схема SQLite обновлена: {db.path}')
                 return 0
-            count = db.import_jsonl(cfg.path('jsonl'))
+            path = a.path
+            if path is None:
+                path = cfg.path('jsonl') if cfg.settings['output'].get('jsonl') else ROOT / 'data' / 'articles.jsonl'
+            if not path.is_file():
+                print(f'Выгрузка для импорта не найдена: {path}')
+                return 1
+            count = db.import_jsonl(path)
+            from .analysis import analyze_pending
+            analyze_pending(db)
         print(f'В SQLite синхронизировано {count} статей: {db.path}')
         return 0
     if a.cmd == 'update':
@@ -282,16 +300,19 @@ def main(argv: list[str] | None = None) -> int:
         with prevent_sleep():
             result = update(cfg)
         return 0 if result == 'ok' else 1
-    if a.cmd == 'analyze-sentiment':
+    if a.cmd in ('analyze-sentiment', 'analyze-role'):
         from utmn_db.database import Database
-        from utmn_nlp.sentiment import analyze_batch
+        from utmn_nlp.sentiment import analyze_batch, analyze_role_batch
         if a.limit < 1 or not 1 <= a.port <= 65535:
             p.error('укажи положительный --limit и --port в пределах 1–65535')
         path = cfg.database_path
         if not path.is_file():
             print(f'База публикаций не найдена: {path}')
             return 1
-        return analyze_batch(Database(path, cfg.sources, cfg.keywords), a.port, a.article_id, a.limit)
+        db = Database(path, cfg.sources, cfg.keywords)
+        if a.cmd == 'analyze-role':
+            return analyze_role_batch(db, a.port, a.object_id, a.article_id, a.limit, a.force)
+        return analyze_batch(db, a.port, a.article_id, a.limit, a.force)
     if a.cmd == "check":
         return cmd_check(cfg)
     if a.cmd == "crawl":

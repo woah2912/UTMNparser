@@ -53,9 +53,7 @@ sources:
     extract:
       title_selector: "h1.bread__title"
       date_selector: ".post .post__date"
-      author_selector: ".post .post__author"
       subtitle_selector: ".post__anons"
-      generic_authors: ["Вслух.ру", "Вслух.ru", "Вслух"]
 
   tumentoday:
     name: "Тюменская область сегодня"
@@ -79,9 +77,7 @@ sources:
       title_selector: ".news-title h1"
       subtitle_selector: ".news-title p.announce"
       date_selector: ".news-title .info"
-      author_selector: ".news-title .info a[href*='/author/']"
       strip_query: true
-      generic_authors: ["Тюменская область сегодня"]
 
   tyumen_one:
     name: "Тюмень 1"
@@ -104,9 +100,7 @@ sources:
     extract:
       date_selector: "article div[class*='text-[#999999]']"
       subtitle_selector: "article p.lead"
-      author_selector: "article figcaption div[class*='text-[#232323]']"
       url_date_regex: '/novosti/(\d{4})/(\d{2})/(\d{2})/'
-      generic_authors: ["TYUMEN.ONE", "Тюмень 1"]
 
   "72ru":
     name: "72.ru"
@@ -152,7 +146,6 @@ sources:
       date_hint_from: [news, lastmod]
       canonical_host: "www.tumen.kp.ru"
     extract:
-      author_strip_regex: '\s*\|.*$'
       canonical_host: "www.tumen.kp.ru"
       boilerplate: ["Комсомольская правда.{0,30}белом списке"]
 
